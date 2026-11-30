@@ -381,6 +381,36 @@
     },
     refresh() { syncHeader(); loadBg(); fit(); draw(); },
     snapshot, legendOf, scene3d,
+    /** Для ассистента: планы помещений (размеры в м: W — по X, L — по Y, начало в левом верхнем углу; z — высота подвеса). */
+    plans() { return TS.planner.plans.map((p, i) => ({ room: p.name, current: i === TS.planner.cur, W: p.W, L: p.L, H: p.H,
+      items: p.items.map(it => { const o = { id: it.id, t: it.t, a: it.a || undefined, kind: it.kind || it.type, group: it.group, auto: it.auto || undefined };
+        if (it.t === 'line') Object.assign(o, { x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2 }); else Object.assign(o, { x: it.x, y: it.y, z: it.z, w: it.w, d: it.d, rot: it.rot });
+        return o; }) })); },
+    /** Расставить на плане помещения: ops = {clear, remove:[id], move:[{id,x,y,z}], add:[{a,kind,x,y,z,group}], grid:{a,n,x,y,w,l}, row:{a,n,x1,y1,x2,y2,z}, wall:{a,n,side,from,to}, lines:[{a,kind,x1,y1,x2,y2}], furn:[{type,x,y,w,d,rot}]} */
+    place(room, ops = {}, show = true) {
+      let i = TS.planner.plans.findIndex(p => p.name.toLowerCase() === String(room || '').toLowerCase());
+      if (i < 0 && !room) i = TS.planner.cur; if (i < 0) return { error: 'нет плана помещения «' + room + '». Есть: ' + TS.planner.plans.map(p => p.name).join(', ') };
+      TS.planner.cur = i; const p = S(), done = [], cl = (v, m) => sn(Math.max(0.05, Math.min(m - 0.05, +v)));
+      const art = a => { const x = a && MT.get(a); return x ? x.a : null; };
+      const lum = (o, extra) => { const a = art(o.a), kind = o.kind || (a ? kindOf(MT.get(a)) : 'recessed'); const it = Object.assign({ id: p.seq++, t: 'lum', a, kind, x: cl(o.x, p.W), y: cl(o.y, p.L), group: o.group || (kind === 'wall' ? 'Бра' : kind === 'pendant' ? 'Подвесы' : 'Общий свет') }, extra || {});
+        if (kind === 'pendant') it.z = +o.z > 0 ? +o.z : Math.max(1.5, p.H - 0.9); p.items.push(it); done.push(it.id); };
+      if (ops.clear === 'all') p.items = [];
+      else if (ops.clear === 'lights') p.items = p.items.filter(it => it.t === 'furn');
+      else if (ops.clear) { const g = String(ops.clear).toLowerCase(); p.items = p.items.filter(it => !((it.group || '').toLowerCase().includes(g) || (it.a || '').toLowerCase() === g)); }
+      (ops.remove || []).forEach(id => { const k = p.items.findIndex(it => it.id === +id); if (k >= 0) p.items.splice(k, 1); });
+      (ops.move || []).forEach(m => { const it = p.items.find(x => x.id === +m.id); if (!it) return; if (m.x != null) it.x = cl(m.x, p.W); if (m.y != null) it.y = cl(m.y, p.L); if (m.z != null) it.z = +m.z; if (m.rot != null) it.rot = +m.rot; delete it.auto; });
+      (ops.add || []).forEach(o => lum(o));
+      if (ops.grid) { const g = ops.grid, w = +g.w || p.W, l = +g.l || p.L, x0 = +g.x || 0, y0 = +g.y || 0; MT.layout(+g.n || 1, w, l).forEach(([x, y]) => lum({ a: g.a, kind: g.kind, x: x0 + x, y: y0 + y, group: g.group })); }
+      if (ops.row) { const r = ops.row, n = Math.max(1, +r.n || 1); for (let j = 0; j < n; j++) { const t = n === 1 ? 0.5 : j / (n - 1); lum({ a: r.a, kind: r.kind, x: r.x1 + (r.x2 - r.x1) * t, y: r.y1 + (r.y2 - r.y1) * t, z: r.z, group: r.group }); } }
+      if (ops.wall) { const w = ops.wall, n = Math.max(1, +w.n || 1), side = w.side || 'top', len = side === 'top' || side === 'bottom' ? p.W : p.L, a0 = w.from != null ? +w.from : 0, a1 = w.to != null ? +w.to : len;
+        for (let j = 0; j < n; j++) { const t = a0 + (a1 - a0) * (j + 1) / (n + 1); const xy = side === 'top' ? [t, 0.05] : side === 'bottom' ? [t, p.L - 0.05] : side === 'left' ? [0.05, t] : [p.W - 0.05, t];
+          lum({ a: w.a, kind: 'wall', x: xy[0], y: xy[1], group: w.group || 'Бра' }); } }
+      (ops.lines || []).forEach(o => { const it = { id: p.seq++, t: 'line', kind: o.kind || 'strip', a: art(o.a), x1: cl(o.x1, p.W), y1: cl(o.y1, p.L), x2: cl(o.x2, p.W), y2: cl(o.y2, p.L), group: o.kind === 'trackbar' ? 'Трек' : 'Подсветка' }; p.items.push(it); done.push(it.id); });
+      (ops.furn || []).forEach(o => { const f = FURN[o.type] || ['', 1, 1]; const it = { id: p.seq++, t: 'furn', type: FURN[o.type] ? o.type : 'table', x: cl(o.x, p.W), y: cl(o.y, p.L), w: +o.w || f[1], d: +o.d || f[2], rot: +o.rot || 0 }; p.items.push(it); done.push(it.id); });
+      p._sig = planSig(p); sel = null;
+      if (show) { window.showTab && window.showTab('plan'); syncHeader(); loadBg(); fit(); props(); draw(); if (ops.view3d !== false) setTimeout(() => open3d(false), 200); }
+      return { room: p.name, added: done.length, legend: legendOf(p).map(l => ({ a: l.a, kind: l.kind, n: l.n, len: l.len ? +l.len.toFixed(2) : undefined })) };
+    },
   };
   MTUI.kp.on(() => { if (!el.hidden) syncHeader(); });
   new ResizeObserver(() => { if (!el.hidden) draw(); }).observe(cv);

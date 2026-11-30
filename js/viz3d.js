@@ -37,6 +37,20 @@ function keyFor(article, series) {
   return best;
 }
 /** Загрузить модели, нужные для сцены (вызвать перед render). */
+// Модели в артефакте Claude (загрузка с CDN запрещена): zip-пакеты, загруженные как ассеты артефакта.
+// data/models/assets.json: {zips: [url пакета], files: {файл.glb: № пакета}}. Пакет скачивается один раз, модель вынимается fflate.
+let AIDX = null; const ZIPS = new Map();
+async function fromBundle(file) {
+  try {
+    if (AIDX === null) AIDX = await fetch('data/models/assets.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    const n = AIDX.files && AIDX.files[file], url = n != null && AIDX.zips[n]; if (!url) return null;
+    if (!window.fflate) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/fflate.umd.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+    if (!ZIPS.has(url)) ZIPS.set(url, fetch(url).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
+    const buf = await ZIPS.get(url); if (!buf) return null;
+    const z = window.fflate.unzipSync(new Uint8Array(buf), { filter: f => f.name === file }); const u = z[file];
+    return u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null;
+  } catch (er) { console.warn('пакет моделей', er); return null; }
+}
 export async function prepare(scene) {
   await loadUser(); await loadIndex();
   const need = new Set();
@@ -45,7 +59,7 @@ export async function prepare(scene) {
     if (MODELS.has(k)) continue;
     try {
       let raw = RAW.get(k);
-      if (!raw) { const file = Object.entries(libIndex).find(([kk]) => kk.toLowerCase() === k)[1]; const base = libIndex.__base || 'data/models/'; let r = await fetch(base + file).catch(() => null); if ((!r || !r.ok) && libIndex.__mirror) r = await fetch(libIndex.__mirror + file); if (!r || !r.ok) throw new Error('нет файла ' + file); raw = { buf: await r.arrayBuffer(), ext: /\.obj$/i.test(file) ? 'obj' : 'glb' }; }
+      if (!raw) { const file = Object.entries(libIndex).find(([kk]) => kk.toLowerCase() === k)[1]; const base = libIndex.__base || 'data/models/'; let r = await fetch(base + file).catch(() => null); if ((!r || !r.ok) && libIndex.__mirror) r = await fetch(libIndex.__mirror + file).catch(() => null); let buf = r && r.ok ? await r.arrayBuffer() : await fromBundle(file); if (!buf) throw new Error('нет файла ' + file); raw = { buf, ext: /\.obj$/i.test(file) ? 'obj' : 'glb' }; }
       MODELS.set(k, await parseModel(raw.buf, raw.ext));
     } catch (e) { console.warn('модель', k, e); MODELS.set(k, null); }
   }
