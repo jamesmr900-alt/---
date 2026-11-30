@@ -111,8 +111,28 @@
   /** Сборка КП: светильники и лампы по помещениям + треки. */
   function build() {
     const rows = [], warn = [], cct = +$('#kmCct').value, lamps = $('#kmLamps').checked;
+    // треки по марке «Трек накладной 1160мм» — шинопровод с комплектом (система — как у трековых светильников проекта); подсветка — лента с блоком
+    const trackFx = types.map(t => MT.get(t.a)).find(x => x && /трековый/.test(MT.kind(x)) && x.c);
+    const isRail = t => /^(трек|шинопровод)/i.test(t.label) && !/светильник/i.test(t.label);
+    const isStrip = t => /^(подсветк|лента|led[- ]?лент|светодиодная лента)/i.test(t.label);
     for (const r of roomNames()) types.forEach((t, i) => {
-      const n = +(counts[r] || {})[i] || 0, x = MT.get(t.a); if (!n) return;
+      const n = +(counts[r] || {})[i] || 0; if (!n) return;
+      if (isRail(t)) {
+        const mm = +((t.label.match(/(\d{3,5})\s*мм/i) || [])[1] || 0), len = mm ? mm / 1000 : 2;
+        const sys = trackFx ? trackFx.c : KITS.trackSystems().find(s => /UNITY/.test(s));
+        const tr = KITS.trackCalc({ system: sys, mount: /встраив/i.test(t.label) ? 'встраиваемый' : /подвес/i.test(t.label) ? 'подвесной' : 'накладной', color: trackFx ? trackFx.col : '', lines: Array.from({ length: n }, () => ({ runs: [len] })), fixtures: types.map((q, j) => ({ q, n: +(counts[r] || {})[j] || 0, x: MT.get(q.a) })).filter(o => o.n && o.x && sys && o.x.c === sys).map(o => ({ a: o.x.a, qty: Math.round(o.n / Math.max(1, types.filter(isRail).reduce((t2, q2) => t2 + (+(counts[r] || {})[types.indexOf(q2)] ? 1 : 0), 0))) })) });
+        if (tr.error) { warn.push(`${r}: «${t.label}» — ${tr.error}`); return; }
+        tr.rows.filter(x => x.group !== 'Светильники').forEach(x => rows.push({ room: r, a: x.a, qty: x.qty, note: `по чертежу: ${t.label}${mm ? '' : ' (длина не указана — 2 м)'}; ${x.note}`, group: 'Трек ' + String(sys).split(' ').pop() }));
+        return;
+      }
+      if (isStrip(t)) {
+        const lc = KITS.lentaCalc({ segments: Array.from({ length: n }, (_, k) => ({ name: `участок ${k + 1}`, len: 1.5 })), volt: 24, ip: /с\/у|ванн|душ|сануз/i.test(r) ? 65 : 20, mode: 'mono', cct: +$('#kmCct').value, profile: 'none', tier: 'средний', room: r });
+        if (lc.error) { warn.push(`${r}: «${t.label}» — ${lc.error}`); return; }
+        lc.rows.forEach(x => rows.push({ room: r, a: x.a, qty: x.qty, note: `по чертежу: ${t.label} — ${n} уч.; длина участка принята 1,5 м, уточните; ${x.note}`, group: 'Подсветка' }));
+        warn.push(`${r}: подсветка — ${n} участк(а) по чертежу, длина каждого принята 1,5 м; уточните длины и профиль.`);
+        return;
+      }
+      const x = MT.get(t.a);
       if (!x) { warn.push(`${r}: «${t.label}» — модель не выбрана`); return; }
       rows.push({ room: r, a: x.a, qty: n, note: 'по чертежу: ' + t.label, group: ['встраиваемый', 'накладной', 'потолочный'].includes(MT.kind(x)) ? 'Общий свет' : MT.kind(x) === 'настенный' ? 'Бра' : 'Декоративный свет' });
       const f = MT.features(x); if (t.lamp && MT.get(t.lamp)) rows.push({ room: r, a: MT.get(t.lamp).a, qty: n * (f.nl || 1), note: `лампы к ${x.a} (из проекта)`, group: 'Лампы' }); else if (lamps && f.cap) { const lp = KITS.lampFor(f.cap, cct) || KITS.lampFor(f.cap); if (lp) rows.push({ room: r, a: lp.a, qty: n * (f.nl || 1), note: `лампы ${f.cap} к ${x.a}`, group: 'Лампы' }); else warn.push(`${x.a}: лампа ${f.cap} не найдена`); }

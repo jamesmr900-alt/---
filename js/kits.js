@@ -236,11 +236,12 @@
     const runs = lines.flatMap(l => l.runs), nL = lines.reduce((t, l) => t + l.L, 0), nT = lines.reduce((t, l) => t + l.T, 0), nX = lines.reduce((t, l) => t + l.X, 0);
     const used = {}; let joins = 0, cut = [];
     runs.forEach(r => { let rem = r, n = 0;
-      while (rem > 0.05) { let s;
-        if (rem <= sizes[0] + 0.05) s = sizes.slice().reverse().find(v => v >= rem - 0.05);   // остаток — одним куском (с подрезкой)
-        else s = sizes.find(v => v <= rem + 0.05);
+      const TOL = 0.08;   // ±8 см: 2060 мм по проекту = шинопровод 2 м (+ торцевые заглушки), не 2 м + 1 м
+      while (rem > TOL) { let s;
+        if (rem <= sizes[0] + TOL) s = sizes.slice().reverse().find(v => v >= rem - TOL);   // остаток — одним куском (с подрезкой)
+        else s = sizes.find(v => v <= rem + TOL);
         if (s === undefined) s = sizes[sizes.length - 1];
-        if (s > rem + 0.05) cut.push(`${s} м → отрезать до ${rem.toFixed(2)} м`); used[s] = (used[s] || 0) + 1; rem -= s; n++; }
+        if (s > rem + TOL) cut.push(`${s} м → отрезать до ${rem.toFixed(2)} м`); used[s] = (used[s] || 0) + 1; rem -= s; n++; }
       joins += Math.max(0, n - 1); });
     Object.entries(used).forEach(([s, n]) => rows.push(row(lens[s], n, `${s} м`, 'Шинопровод')));
     const total = runs.reduce((a, b) => a + b, 0);

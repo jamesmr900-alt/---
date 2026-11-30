@@ -36,12 +36,20 @@
       <button class="b" id="dFind">Найти значки</button>
       <button class="b ghost sm" id="dMore" title="Искать по дополнительным образцам выбранной позиции и добавить к уже найденному (ничего не сбрасывает)">Найти ещё</button>
       <button class="b ghost sm" id="dPdfOut" title="Скачать лист с отметками найденных значков и рамок ЭУИ">⬇ PDF с разметкой</button>
-      <button class="b ghost sm" id="dZoomFit">⤢</button>
+      <button class="b ghost sm" id="dZoomFit" title="Вписать лист">⤢</button>
+      <button class="b ghost sm" id="dFull" title="На весь экран: лист, инструменты и образцы; рядом можно открыть второй лист (экспликацию)">⛶ на весь экран</button>
     </div>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px">
-      <div style="position:relative"><canvas id="dCv" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;touch-action:none"></canvas>
+    <div class="row drw-fullbar" style="gap:6px;margin-bottom:6px" hidden>
+      <label style="flex-direction:row;align-items:center;gap:6px">Лист рядом <select id="dPage2" style="max-width:340px"><option value="">— нет —</option></select></label>
+      <button class="b ghost sm" id="dPanel" title="Скрыть/показать панель образцов">⟩ панель</button>
+      <span class="mute" style="font-size:12px">Колесо — масштаб, перетаскивание — сдвиг; Esc — выйти.</span>
+      <span style="flex:1"></span><button class="b sm" id="dFullX">✕ свернуть</button>
+    </div>
+    <div class="drw-grid" style="display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px">
+      <div class="drw-pane2" style="position:relative" hidden><canvas id="dCv2" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;touch-action:none"></canvas><div class="mute" id="dCv2T" style="position:absolute;left:8px;top:6px;background:rgba(255,255,255,.9);padding:2px 6px;border-radius:6px;font-size:12px"></div></div>
+      <div style="position:relative" class="drw-main"><canvas id="dCv" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;touch-action:none"></canvas>
         <div id="dProg" class="mute" style="position:absolute;left:10px;bottom:8px;background:rgba(255,255,255,.9);padding:3px 8px;border-radius:6px" hidden></div></div>
-      <div style="max-height:68vh;overflow:auto">
+      <div class="drw-side" style="max-height:68vh;overflow:auto">
         <b>Образцы значков</b><div id="dSamples" class="mute" style="font-size:13px">—</div>
         <b style="display:block;margin-top:10px">Помещения</b>
         <div class="row" style="gap:4px;margin:4px 0"><button class="b ghost sm" id="dRoomAdd">+ помещение</button><button class="b ghost sm" id="dRoomAuto">из экспликации помещений</button></div>
@@ -116,8 +124,15 @@
           if (r.qty == null && lg.qh) { const q = st.items.find(i => /^\d{1,4}$/.test(i.s) && Math.abs(i.x + i.w / 2 - (lg.qh.x + lg.qh.w / 2)) < lg.qh.w + i.h * 2 && i.y > up && i.y < dn); if (q) r.qty = +q.s; } } }
       const b1 = SYM.cropIcon(st.ink, r.icon), b0 = SYM.cropIcon(st.ink, icon0);
       const bb = b1 && b0 ? (b0.w * b0.h <= b1.w * b1.h ? b0 : b1) : b1 || b0; if (!bb) continue;   // из двух вариантов ячейки — более точный (меньший)
-      addSample(r.label, bb, r.qty);
+      if (r.label.length > 90 || /^\d+\.\s/.test(r.label) || /^(примечани|конфигурац|рассматривать)/i.test(r.label)) continue;   // примечания под таблицей — не позиции
+      const m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
+      const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
+      if (m && smp.kind === 'light' && window.KPM) {   // марка подсказывает тип: Br — бра, Tr — трек
+        const hint = /^(br|бр)/i.test(m.s) && !/бра|настен/i.test(r.label) ? 'Бра настенный ' : /^(tr|тр)\d/i.test(m.s) && !/трек|шинопровод/i.test(r.label) ? 'Шинопровод трек ' : '';
+        if (hint) { const q = KPM.suggest(hint + r.label); if (q && q.a) { smp.a = q.a; smp.why = q.why; smp.alts = q.alts; } } }
     }
+    // если почти все позиции — с марками, строки без марки (хвосты таблицы) не считать
+    { const wm = st.samples.filter(q => q.mark).length; if (wm >= 3 && wm >= st.samples.length * 0.7) st.samples = st.samples.filter(q => q.mark); }
     if (st.dwg) dwgSamples();
     // область поиска: план без правой панели и без примечаний внизу
     const notes = st.items.find(i => /^Примечани/i.test(i.s) && (!st.panelX || i.x < st.panelX * 0.6) && i.y > st.cv.height * 0.55);
@@ -171,6 +186,38 @@
     classify(s);
     st.samples.push(s); return s;
   }
+  /* ---------- марки: значок на плане подписан кодом (L1, Br2, Tr3, Le, ОБ-1) — ищем по текстовому слою PDF ---------- */
+  const MARK_RX = /^(?=.{1,6}$)[A-Za-zА-Яа-яЁё]{1,4}[-.]?\d{0,3}[A-Za-zА-Яа-я]?$/;
+  const STOP = /^(и|в|на|по|от|до|с|мм|см|м|шт|вт|h|d|r|max|min|см\.?|ед|кол|п|п\.)$/i;
+  /** Текстовые элементы как прямоугольники (y у pdf.js — базовая линия; повёрнутые — ±90°). Строка «L1 L1» делится на слова. */
+  function textBoxes() {
+    if (st._tb && st._tb.items === st.items) return st._tb.list;
+    const out = [];
+    for (const it of st.items || []) {
+      const parts = String(it.s).split(/\s+/).filter(Boolean), n = it.s.length || 1; let off = 0;
+      for (const w of parts) { const k = it.s.indexOf(w, off); off = k + w.length; const fx = it.w * k / n, fw = Math.max(it.w * w.length / n, it.h * 0.5 * w.length);
+        let b; const r = ((it.rot || 0) % 360 + 360) % 360;
+        if (r === 90) b = { x: it.x - it.h * 0.85, y: it.y + fx, w: it.h, h: fw };          // текст повёрнут по часовой
+        else if (r === 270) b = { x: it.x - it.h * 0.15, y: it.y - fx - fw, w: it.h, h: fw };
+        else b = { x: it.x + fx, y: it.y - it.h * 0.85, w: fw, h: it.h };
+        out.push(Object.assign(b, { s: w })); }
+    }
+    st._tb = { items: st.items, list: out }; return out;
+  }
+  const inBox = (b, R) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx >= R.x0 && cx <= R.x1 && cy >= R.y0 && cy <= R.y1; };
+  /** Марка внутри прямоугольника (ячейка «Марка» легенды или обведённый образец). */
+  function markIn(R) {
+    const c = textBoxes().filter(b => inBox(b, R) && MARK_RX.test(b.s) && !STOP.test(b.s) && /[A-Za-zА-Яа-яЁё]/.test(b.s));
+    if (!c.length) return null;
+    return c.sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  }
+  /** Все вхождения марки на листе (без таблиц и вне области поиска). */
+  function findMarks(s, ti) {
+    const ex = st.exclude || [], R = st.region || { x0: 0, y0: 0, x1: 1e9, y1: 1e9 };
+    return textBoxes().filter(b => b.s === s.mark && inBox(b, R) && !ex.some(e => inBox(b, e)) && !(Math.abs(b.x - s.bb.x) < 2 && Math.abs(b.y - s.bb.y) < 2))
+      .map(b => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.max(6, Math.round(b.w)), h: Math.max(6, Math.round(b.h)), ti, c: 1, mark: true }));
+  }
+  function setMark(s, m) { s.mark = m.s; s.bb = { x: Math.round(m.x), y: Math.round(m.y), w: Math.max(6, Math.round(m.w)), h: Math.max(6, Math.round(m.h)) }; const c = SYM.cut(st.ink, s.bb); Object.assign(s, { g: c.g, w: c.w, h: c.h }); }
   /* ---------- помещения ---------- */
   async function autoRooms() {
     st.rooms = [];
@@ -191,7 +238,8 @@
       const pg = await st.doc.getPage(p.n), vp = pg.getViewport({ scale: 1 }); if (Math.abs(vp.width - bvp.width) > 2 || Math.abs(vp.height - bvp.height) > 2) continue;
       const { items, W } = await SYM.pageItems(st.doc, p.n, SC); let tab = SYM.roomTable(items); if (floor && tab.some(r => r.floor === floor)) tab = tab.filter(r => r.floor === floor); if (tab.length < 2) continue;
       const lg = SYM.legendRows(items, W), nums = SYM.roomNumbers(items, tab, lg.panelX, p.n === st.page ? st.ink : (await SYM.render(st.doc, p.n, SC).then(c => SYM.ink(c))));
-      const score = nums.size / tab.length; if (!best || score > best.score) best = { score, tab, nums, n: p.n };
+      const generic = tab.filter(r => /^(room|помещение|пом\.?|space|\d+)$/i.test(String(r.name).trim())).length / tab.length;   // обмерный план без названий («Room») — хуже
+      const score = nums.size / tab.length - generic * 0.6; if (!best || score > best.score) best = { score, tab, nums, n: p.n };
       if (score > 0.8) break;
     }
     if (best) { const cnt = {}; best.tab.forEach(r => { cnt[r.name] = (cnt[r.name] || 0) + 1; });
@@ -336,15 +384,24 @@
     found.sort((a, b) => (b.c || 0) - (a.c || 0)); { const keep = []; for (const d of found) if (!keep.some(o => near(o, d))) keep.push(d); found = keep; }
     const allS = st.samples.flatMap(s => [s.bb, ...(s.extra || []).map(e => e.bb)]);
     found = found.filter(d => !(st.exclude || []).some(e => d.x + d.w / 2 > e.x0 && d.x + d.w / 2 < e.x1 && d.y + d.h / 2 > e.y0 && d.y + d.h / 2 < e.y1)).filter(d => !st.samples.some(s => d.x < s.bb.x + s.bb.w && d.x + d.w > s.bb.x && d.y < s.bb.y + s.bb.h && d.y + d.h > s.bb.y));
-    if (!append) { st.dets = st.dets.filter(d => d.vec && st.samples[d.ti] && st.samples[d.ti].vec).concat(found.filter(d => !st.samples[d.ti] || !st.samples[d.ti].vec)); st.rejected = []; }
+    if (!append) { st.dets = st.dets.filter(d => (d.vec && st.samples[d.ti] && st.samples[d.ti].vec) || d.mark).concat(found.filter(d => !st.samples[d.ti] || !st.samples[d.ti].vec)); st.rejected = []; }
     else { // добавить только новое: не там, где уже есть значок, и не там, где значок удалён вручную
       found = found.filter(d => !st.dets.some(o => near(o, d)) && !(st.rejected || []).some(o => near(o, d)));
       if (found.length > Math.max(150, st.dets.length * 1.5)) throw new Error(`по новому образцу нашлось ${found.length} совпадений — он похож на линии плана, а не на значок. Уберите этот образец (✕ у миниатюры) и обведите значок плотнее, без соседних линий`);
       found.forEach(d => { d.added = true; }); st.dets.push(...found); }
     assignRooms(); return found.length;
   }
+  /** Найти по маркам (текст) — точно и мгновенно. */
+  function runMarks(idx) {
+    let n = 0; st.samples.forEach((s, i) => { if (!s.mark || !s.on || (idx != null && idx !== i)) return;
+      st.dets = st.dets.filter(d => d.ti !== i || d.manual); const f = findMarks(s, i).filter(d => !st.dets.some(o => o.ti === i && near(o, d)) && !(st.rejected || []).some(o => near(o, d))); st.dets.push(...f); n += f.length; });
+    assignRooms(); return n;
+  }
   $('#dFind').onclick = async () => {
-    const act = st.samples.map((s, i) => ({ s, i })).filter(o => o.s.on && !o.s.vec).flatMap(o => tplsOf(o.s, o.i));
+    if (st.samples.some(s => s.mark && s.on)) { st.dets = st.dets.filter(d => !st.samples[d.ti] || !st.samples[d.ti].mark || d.manual); }
+    const nm = runMarks();
+    const act = st.samples.map((s, i) => ({ s, i })).filter(o => o.s.on && !o.s.vec && !o.s.mark).flatMap(o => tplsOf(o.s, o.i));
+    if (!act.length && nm) { setMsg(`Найдено по маркам (подписям на плане): ${nm}. Сверьте с ведомостью справа.`); drawSamples(); draw(); drawGroups(); results(); return; }
     if (!act.length) { setMsg(st.samples.some(s => s.vec) ? 'Все позиции посчитаны по объектам DWG. Чтобы искать по картинке — обведите значок инструментом «▭ образец».' : 'Нет образцов для поиска.'); return; }
     $('#dFind').disabled = true; prog('Ищу значки… 0%');
     try { await runFind(act, false); st.samples.forEach(s => (s.extra || []).forEach(e => { e.used = true; }));
@@ -416,7 +473,7 @@
   const toImg = (mx, my) => [(mx - st.view.x) / st.view.s, (my - st.view.y) / st.view.s];
   function draw() {
     const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return;
-    if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+    if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height); if (!st.cv) return;
     ctx.save(); ctx.translate(st.view.x, st.view.y); ctx.scale(st.view.s, st.view.s);
     ctx.imageSmoothingEnabled = true; ctx.drawImage(st.cv, 0, 0);
@@ -465,7 +522,13 @@
     if (!drag) return; const d = drag; drag = null; const { x, y } = d;
     if (st.tool === 'sample' && d.rect && d.rect.w > 4 && d.rect.h > 4) {
       const bb = SYM.cropIcon(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h }) || { x: Math.round(d.rect.x), y: Math.round(d.rect.y), w: Math.round(d.rect.w), h: Math.round(d.rect.h) };
-      addSample(st.mode === 'eui' ? 'Розетка' : 'Светильник', bb, null); st.selSample = st.samples.length - 1; drawSamples(); setTool('pan');
+      const m = markIn({ x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h });
+      const same = m && st.samples.findIndex(q => q.mark === m.s);
+      if (m && same >= 0) { st.selSample = same; const n = runMarks(same); drawSamples(); drawGroups(); results(); setTool('pan'); setMsg(`Марка «${m.s}» уже есть в списке («${st.samples[same].label.slice(0, 40)}»): найдено ${st.dets.filter(o => o.ti === same).length}.`); draw(); return; }
+      const smp = addSample(m ? m.s : st.mode === 'eui' ? 'Розетка' : 'Светильник', bb, null); if (m) setMark(smp, m);
+      st.selSample = st.samples.length - 1;
+      if (m) { const n = runMarks(st.selSample); drawSamples(); drawGroups(); results(); setTool('pan'); setMsg(`Образец — марка «${m.s}» (подпись на плане): найдено ${n}. Подпишите позицию и выберите изделие справа.`); draw(); return; }
+      drawSamples(); setTool('pan');
       setMsg('Образец добавлен. Подпишите его и выберите изделие справа, затем «Найти значки».');
     } else if (st.tool === 'more' && d.rect && d.rect.w > 4 && d.rect.h > 4) {
       const q = st.samples[st.selSample]; if (!q) { setMsg('Сначала выберите позицию в списке образцов (щелчок по строке).'); }
@@ -589,6 +652,61 @@
       showTab('kpm'); MTUI.toast && MTUI.toast('Светильники переданы в «КП Maytoni»');
     };
   }
+  /* ---------- «На весь экран»: лист + инструменты + образцы; второй лист рядом (экспликация) ---------- */
+  (function () {
+    if (!document.getElementById('drwFullCss')) { const css = document.createElement('style'); css.id = 'drwFullCss';
+      css.textContent = `#dWork.drw-full{position:fixed;inset:0;z-index:9000;margin:0;border-radius:0;display:flex;flex-direction:column;padding:8px 10px;background:#fff}
+#dWork.drw-full .drw-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) 340px!important}
+#dWork.drw-full.drw-two .drw-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 340px!important}
+#dWork.drw-full.drw-nopanel .drw-grid{grid-template-columns:minmax(0,1fr) 0!important}
+#dWork.drw-full.drw-two.drw-nopanel .drw-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 0!important}
+#dWork.drw-full.drw-nopanel .drw-side{display:none}
+#dWork.drw-full .drw-main,#dWork.drw-full .drw-pane2{min-height:0;height:100%}
+#dWork.drw-full #dCv,#dWork.drw-full #dCv2{height:100%!important}
+#dWork.drw-full .drw-side{max-height:none!important;height:100%}
+#dWork.drw-full .drw-fullbar{display:flex!important}`; document.head.appendChild(css); }
+    const W = $('#dWork'), cv2 = $('#dCv2'), c2 = cv2.getContext('2d'), v2 = { cv: null, view: { s: 1, x: 0, y: 0 }, n: 0 };
+    const fit2 = () => { const r = cv2.getBoundingClientRect(); if (!v2.cv || !r.width) return; const k = Math.min(r.width / v2.cv.width, r.height / v2.cv.height); v2.view = { s: k, x: (r.width - v2.cv.width * k) / 2, y: (r.height - v2.cv.height * k) / 2 }; };
+    function draw2() { const r = cv2.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return;
+      if (cv2.width !== Math.round(r.width * dpr) || cv2.height !== Math.round(r.height * dpr)) { cv2.width = Math.round(r.width * dpr); cv2.height = Math.round(r.height * dpr); }
+      c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, r.width, r.height); if (!v2.cv) return;
+      c2.save(); c2.translate(v2.view.x, v2.view.y); c2.scale(v2.view.s, v2.view.s); c2.drawImage(v2.cv, 0, 0); c2.restore(); }
+    async function load2(n) {
+      W.classList.toggle('drw-two', !!n); $('.drw-pane2', W).hidden = !n; v2.n = +n || 0;
+      if (!n) { relayout(); return; }
+      $('#dCv2T').textContent = 'загружаю лист ' + n + '…';
+      try { v2.cv = st.dwg ? null : await SYM.render(st.doc, +n, SC); } catch (e) { v2.cv = null; }
+      const t = st.titles[+n - 1]; $('#dCv2T').textContent = `Лист ${n}${t ? '. ' + t.t.slice(0, 70) : ''}`;
+      relayout();
+    }
+    function relayout() { requestAnimationFrame(() => { fit(); draw(); fit2(); draw2(); }); }
+    function fillPages() { const sel = $('#dPage2'), cur = sel.value; sel.innerHTML = '<option value="">— нет —</option>' + (st.titles || []).filter(t => t.n !== st.page).map(t => `<option value="${t.n}">${t.n}. ${esc(String(t.t).slice(0, 70))}</option>`).join(''); if (cur) sel.value = cur; }
+    function enter() {
+      if (!st.cv) { setMsg('Сначала откройте лист.'); return; }
+      fillPages(); W.classList.add('drw-full'); $('.drw-fullbar', W).hidden = false; $('#dFull').hidden = true;
+      // по умолчанию рядом — лист с экспликацией помещений
+      if (!$('#dPage2').value && st.roomSrc && st.roomSrc !== st.page) { $('#dPage2').value = String(st.roomSrc); load2(st.roomSrc); }
+      try { if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { }
+      relayout();
+    }
+    function leave() { W.classList.remove('drw-full', 'drw-nopanel'); $('.drw-fullbar', W).hidden = true; $('#dFull').hidden = false;
+      try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { } relayout(); W.scrollIntoView({ block: 'start' }); }
+    $('#dFull').onclick = () => W.classList.contains('drw-full') ? leave() : enter();
+    $('#dFullX').onclick = leave;
+    $('#dPanel').onclick = () => { W.classList.toggle('drw-nopanel'); $('#dPanel').textContent = W.classList.contains('drw-nopanel') ? '⟨ панель' : '⟩ панель'; relayout(); };
+    $('#dPage2').onchange = e => load2(e.target.value);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && W.classList.contains('drw-full') && !(st.tool === 'poly' && st.draft)) leave(); });
+    document.addEventListener('fullscreenchange', () => { if (W.classList.contains('drw-full')) requestAnimationFrame(() => { draw(); draw2(); }); });
+    window.addEventListener('resize', () => { if (W.classList.contains('drw-full')) requestAnimationFrame(() => { draw(); draw2(); }); });
+    // второй лист: колесо — масштаб, перетаскивание — сдвиг
+    cv2.addEventListener('wheel', e => { if (!v2.cv) return; e.preventDefault(); const r = cv2.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      v2.view.x = mx - (mx - v2.view.x) * k; v2.view.y = my - (my - v2.view.y) * k; v2.view.s *= k; draw2(); }, { passive: false });
+    let dg = null; cv2.addEventListener('pointerdown', e => { dg = { x: e.clientX, y: e.clientY, vx: v2.view.x, vy: v2.view.y }; cv2.setPointerCapture(e.pointerId); cv2.style.cursor = 'grabbing'; });
+    cv2.addEventListener('pointermove', e => { if (!dg) return; v2.view.x = dg.vx + e.clientX - dg.x; v2.view.y = dg.vy + e.clientY - dg.y; draw2(); });
+    cv2.addEventListener('pointerup', () => { dg = null; cv2.style.cursor = 'grab'; });
+    cv2.addEventListener('dblclick', () => { fit2(); draw2(); });
+    window.DRAWING_FULL = { enter, leave, load2 };
+  })();
   window.addEventListener('tab-shown', e => { if (e.detail === 'drw') { if (st.cv && !st.view.s) fit(); draw(); } });
   window.DRAWING = { setFrame: r => setFrame({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }), frameClusters: () => frameClusters(), frameCounts: () => frameCounts(), setRoomPoly: (i, P) => { st.selRoom = i; setPoly(P); }, roomAt, addSampleRect: (label, r) => { const bb = SYM.cropIcon(st.ink, { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }) || { x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }; const s = addSample(label, bb, null); drawSamples(); draw(); return s; }, st, results, autoRooms, frameInfo: () => frameCounts(), counts: () => counts() };
 })();
