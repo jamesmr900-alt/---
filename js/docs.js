@@ -45,7 +45,7 @@
     let room = null, n = 0;
     for (const l of lines) {
       if (l.room !== room) { room = l.room; if (y > 270) { d.addPage(); y = M; th(); } d.setFont('DejaVu', 'bold'); d.setFontSize(9); d.text(room || 'Без помещения', M + 1, y + 4); d.setFont('DejaVu', 'normal'); y += 6; }
-      const name = d.splitTextToSize(l.n || '', 68), h = Math.max(16, name.length * 3.6 + 3);
+      const name = d.splitTextToSize((l.n || '') + (l.note ? ' — ' + l.note : ''), 68), h = Math.max(16, name.length * 3.6 + 3);
       if (y + h > 282) { d.addPage(); y = M; th(); }
       n++; d.setFontSize(8);
       d.text(String(n), M + 1, y + 5);

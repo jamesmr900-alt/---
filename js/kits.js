@@ -37,6 +37,32 @@
       return x.w > 0 && x.l > 0;
     });
   }
+  /* ---------- Лента в профиле: ширина и «точки» ----------
+     Ширина ленты ≤ ширины монтажной площадки профиля (mw из прайса Ledstrip, «Максимальная ширина светодиодной ленты»).
+     Расстояние «светодиод → рассеиватель» ≥ шага светодиодов (1000 / светодиодов на метр), иначе видны точки.
+     Глубина «площадка → паз рассеивателя»: PROFILE_DEPTH (если известна) или оценка по высоте профиля (h − 1,5 мм). */
+  const PROFILE_DEPTH = {};   // артикул профиля → мм от монтажной площадки до паза рассеивателя (уточнённые данные)
+  function stripPitch(x) {
+    if (!x) return null;
+    const cob = /COB|CSP/i.test((x.ledt || '') + ' ' + nameOf(x));
+    if (x.led) return { led: x.led, pitch: +(1000 / x.led).toFixed(1), cob, est: false };
+    if (cob) return { led: 480, pitch: 2.1, cob, est: true };
+    const t = String(x.ledt || (nameOf(x).match(/\b(2835|5050|2216|2022|3838|5730)\b/) || [])[1] || ''), w = x.w || 0;
+    const per = { '5050': 0.24, '2835': 0.08, '2216': 0.05, '2022': 0.05, '3838': 0.2 }[t] || 0.08;
+    const grid = t === '5050' ? [30, 60, 72, 96] : [60, 120, 180, 240, 300];
+    const led = grid.reduce((b, v) => Math.abs(v - w / per) < Math.abs(b - w / per) ? v : b, grid[0]);
+    return { led, pitch: +(1000 / led).toFixed(1), cob, est: true };
+  }
+  function profileFit(prof, strip) {
+    if (!prof || !strip) return null;
+    const sw = strip.wd || 8, sh = strip.h || 2, mw = prof.mw || (prof.wd ? Math.max(0, prof.wd - 3) : 0);
+    const depth = PROFILE_DEPTH[prof.a] || (prof.h ? Math.max(0, prof.h - 1.5) : 0), dist = +(depth - sh).toFixed(1);
+    const pt = stripPitch(strip), fits = !mw || sw <= mw + 0.05;
+    return { strip_width: sw, platform_width: mw || null, platform_est: !prof.mw, fits, depth: +depth.toFixed(1), depth_est: !PROFILE_DEPTH[prof.a],
+      led_to_diffuser: dist, led_pitch: pt.pitch, leds_per_m: pt.led, pitch_est: pt.est, cob: pt.cob, dots: !pt.cob && dist < pt.pitch,
+      text: `${prof.a}: лента ${sw} мм ${fits ? '≤' : '>'} площадки ${mw || '?'} мм${prof.mw ? '' : ' (оценка)'}; от светодиода до рассеивателя ≈${dist} мм, шаг светодиодов ${pt.pitch} мм${pt.est ? ' (оценка)' : ''}` +
+        (pt.cob ? ' — COB, точек не видно' : dist < pt.pitch ? ' — будут заметны точки светодиодов (зернистость)' : ' — линия будет ровной') };
+  }
   function packPieces(pieces, reel) {   // раскрой отрезков по катушкам (first-fit decreasing)
     const bins = [];
     for (const p of pieces.slice().sort((a, b) => b - a)) { const b = bins.find(v => v + p <= reel + 1e-6); if (b !== undefined) bins[bins.indexOf(b)] += p; else bins.push(p); }
@@ -131,10 +157,13 @@
       if (o.profile === 'угловой') pc = pc.filter(x => /углов/i.test(nameOf(x))); else if (o.profile === 'накладной') pc = pc.filter(x => !/углов/i.test(nameOf(x)));
       { const std = pc.filter(x => !/изгиб|радиус|гибк|неон/i.test(nameOf(x))); if (std.length) pc = std; }
       const byCol = pc.filter(x => colorOk(x, o.profileColor)); if (byCol.length) pc = byCol; else if (o.profileColor) warn.push(`Профиля цвета «${o.profileColor}» нет — взят другой цвет.`);
-      if (strip.wd) { const w = pc.filter(x => !x.wd || x.wd >= strip.wd + 2); if (w.length) pc = w; }
+      if (strip.wd) { const w = pc.filter(x => profileFit(x, strip).fits); if (w.length) pc = w; else warn.push(`Профиля этого типа под ленту шириной ${strip.wd} мм нет — проверьте ширину монтажной площадки.`); }
+      { const smooth = pc.filter(x => !profileFit(x, strip).dots); if (smooth.length) pc = smooth; }   // без «точек», если есть такой профиль
       prof = pickTier(pc, tier);
       if (!prof) warn.push('Профиль такого типа не найден.');
-      else {
+      if (prof) { const f = profileFit(prof, strip); if (!f.fits) warn.push(`Лента ${f.strip_width} мм шире монтажной площадки профиля ${prof.a} (${f.platform_width} мм).`);
+        if (f.dots) warn.push(`Зернистость: ${f.text}. Решение — профиль глубже, лента COB или с большей плотностью светодиодов, опаловый рассеиватель.`); }
+      if (prof) {
         const pl = prof.l / 1000, n = segs.reduce((t, s) => t + Math.ceil(s.len / pl), 0);
         rows.push(row(prof, n, `по ${pl} м, ${segs.length} уч.`, 'Профиль'));
         const ec = accessoryFor(prof, /заглуш/i, o.profileColor); const needEC = segs.length * 2;
@@ -174,20 +203,29 @@
     if (!parts.length) return { error: 'Выберите трековую систему' };
     const inb = /встраив/i, wantIn = o.mount === 'встраиваемый';   // в натяжной потолок — обычный шинопровод в профиле для натяжного потолка
     const hang = /подвесн|кругл/i, wantHang = o.mount === 'подвесной';
-    const mountOk = x => { const n = nameOf(x); if (wantIn) return (inb.test(n) || !/накладн/i.test(n)) && !hang.test(n); if (wantHang) return !inb.test(n); return !inb.test(n) && !hang.test(n); };
-    const col = o.color;
+    const hangOnly = n => hang.test(n) && !/накладн/i.test(n);   // «накладной/подвесной» годится и для накладного монтажа
+    const mountOk = x => { const n = nameOf(x); if (wantIn) return (inb.test(n) || !/накладн/i.test(n)) && !hang.test(n); if (wantHang) return !inb.test(n); return !inb.test(n) && !hangOnly(n); };
+    let col = o.color;
+    // комплектующие — в цвет шинопровода; если такого цвета нет — нейтральные (серый/алюминий/прозрачный, скрытые внутри), а не другого декоративного цвета
+    const NEUTRAL = /сер|алюмин|прозрач|металл|без цвет|^$/i;
+    const byColor = c => { const k = c.filter(x => colorOk(x, col)); if (k.length) return k; const nt = c.filter(x => NEUTRAL.test(norm(x.col))); if (nt.length) { colorMiss.push(...nt); return nt; } if (c.length) colorMiss.push(...c); return c; };
+    const colorMiss = [];
     const pick = (re, not, kinds = ['комплектующие', 'аксессуар']) => {
       let c = parts.filter(x => kinds.includes(MT.kind(x)) && re.test(nameOf(x)) && !(not && not.test(nameOf(x))));
       const m = c.filter(mountOk); if (m.length) c = m;
       if (wantHang) { const h = c.filter(x => hang.test(nameOf(x))); if (h.length) c = h; }
-      const k = c.filter(x => colorOk(x, col)); if (k.length) c = k;
-      return pickTier(c, 'бюджет');
+      if (gkl) { const g = c.filter(x => !/ГКЛ/i.test(nameOf(x)) || nameOf(x).replace(/\s/g, '').includes(gkl)); if (g.length) c = g; }   // под тот же ГКЛ, что шинопровод (9,5 / 12,5 мм)
+      return pickTier(byColor(c), 'бюджет');
     };
+    let gkl = '';
     let rails = parts.filter(x => MT.kind(x) === 'шинопровод' && x.l >= 500);
+    if (o.mount !== 'натяжной') { const r0 = rails.filter(x => !/натяжн|ПВХ/i.test(nameOf(x))); if (r0.length) rails = r0; }
     const rm = rails.filter(mountOk); if (rm.length) rails = rm; else warn.push(`В системе нет шинопровода для монтажа «${o.mount}» — взят другой.`);
     if (wantIn) { const r2 = rails.filter(x => !/шпаклев/i.test(nameOf(x))); if (r2.length) rails = r2; }
     if (wantHang) { const r2 = rails.filter(x => hang.test(nameOf(x))); if (r2.length) rails = r2; }
-    const rc = rails.filter(x => colorOk(x, col)); if (rc.length) rails = rc; else if (col) warn.push(`Шинопровода цвета «${col}» нет.`);
+    if (!col) { const r0 = pickTier(rails.filter(x => x.l >= 1500).length ? rails.filter(x => x.l >= 1500) : rails, 'бюджет'); col = r0 && r0.col || ''; }   // цвет не задан — по шинопроводу, и дальше всё в этот цвет
+    const rc = rails.filter(x => colorOk(x, col)); if (rc.length) rails = rc; else if (col) { warn.push(`Шинопровода цвета «${col}» нет — взят ${rails[0].col}.`); col = pickTier(rails, 'бюджет').col; rails = rails.filter(x => colorOk(x, col)); }
+    if (wantIn) { const g = rails.map(x => (nameOf(x).match(/ГКЛ\s*(\d+,\d)\s*мм/i) || [])[1]).filter(Boolean); if (g.length) { gkl = o.gkl && g.includes(String(o.gkl).replace('.', ',')) ? String(o.gkl).replace('.', ',') : g.includes('12,5') ? '12,5' : g[0]; const r2 = rails.filter(x => nameOf(x).includes(gkl)); if (r2.length) rails = r2; gkl = gkl + 'мм'; } }
     const lens = {}; rails.forEach(x => { const L = Math.round(x.l / 500) * 0.5; if (!lens[L] || lens[L].p > x.p) lens[L] = x; });
     const sizes = Object.keys(lens).map(Number).sort((a, b) => b - a);
     if (!sizes.length) return { error: 'В системе нет шинопроводов' };
@@ -204,16 +242,19 @@
     const total = runs.reduce((a, b) => a + b, 0);
     const add = (x, n, note, missMsg) => { if (!n) return; if (x) { const pk = packOf(x); rows.push(row(x, Math.ceil(n / pk), pk > 1 ? `${note}: нужно ${n} шт, в упаковке ${pk}` : note, 'Комплектующие')); } else warn.push(missMsg); };
     add(pick(/коннектор\s+прямой|прямой\s+коннектор|соединитель\s+прямой/i, /питани/i), joins, 'стыки шинопровода', 'Прямой коннектор в системе не найден.');
-    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн/i), +o.L || 0, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
+    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн|(?:45|135)\s*°|радиус|профил|вертикал/i), +o.L || 0, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
     add(pick(/[тt]-образн/i, /питани/i), +o.T || 0, 'Т-соединения', 'T-коннектор в системе не найден.');
     // Exility, Exility X, Levity, Basity: механический коннектор не передаёт питание — к каждому нужен коннектор питания того же вида.
     // Unity, Trinity, Axity: коннектор сразу и механический, и питания (2 в 1) — ничего не добавляем.
     const sepPower = !/UNITY|TRINITY|AXITY/i.test(o.system) && parts.some(x => /коннектор\s+питани|коннектор\s+питани/i.test(nameOf(x)) && !/ввод/i.test(nameOf(x)));
     if (sepPower) {
       const pc = (re, not) => { const all = parts.filter(x => ['комплектующие', 'аксессуар'].includes(MT.kind(x)) && re.test(nameOf(x)) && !/ввод|радиус/i.test(nameOf(x)) && !(not && not.test(nameOf(x))));
-        let c = all.filter(x => !/гибк/i.test(nameOf(x))); if (!c.length) c = all; const k = c.filter(x => colorOk(x, col)); if (k.length) c = k; return pickTier(c, 'бюджет'); };
+        let c = all.filter(x => !/гибк/i.test(nameOf(x))); if (!c.length) c = all; return pickTier(byColor(c), 'бюджет'); };
+      // через угол — гибкий коннектор питания (как TRA034CPC-42B-15-1), если есть в цвет
+      const pcFlex = (re, not) => { const all = parts.filter(x => ['комплектующие', 'аксессуар'].includes(MT.kind(x)) && re.test(nameOf(x)) && !/ввод|радиус/i.test(nameOf(x)) && !(not && not.test(nameOf(x))));
+        const f = byColor(all.filter(x => /гибк/i.test(nameOf(x)))); return pickTier(f.length && f.some(x => colorOk(x, col)) ? f : byColor(all), 'бюджет'); };
       add(pc(/коннектор\s+питания\s+прям|прям[а-я]*\s+коннектор\s+питания/i), joins, 'питание через стык (к каждому прямому коннектору)', 'Прямой коннектор питания в системе не найден — без него соседний отрезок шинопровода не получит питание.');
-      add(pc(/коннектор\s+питания\s+углов|углов[а-я]*\s+коннектор\s+питания/i, /внутренн/i), +o.L || 0, 'питание через угол (к каждому угловому коннектору)', 'Угловой коннектор питания в системе не найден — проверьте, как передать питание через угол.');
+      add(pcFlex(/коннектор\s+питания\s+углов|углов[а-я]*\s+коннектор\s+питания/i, /внутренн/i), +o.L || 0, 'питание через угол (к каждому угловому коннектору)', 'Угловой коннектор питания в системе не найден — проверьте, как передать питание через угол.');
       add(pc(/коннектор\s+питания\s+[тt]-?\s*образн|[тt]-?\s*образн[а-я]*\s+коннектор\s+питания/i), +o.T || 0, 'питание через Т-соединение', 'Т-образный коннектор питания в системе не найден.');
     }
     add(pick(/[хx]-образн/i, /питани/i), +o.X || 0, 'X-соединения', 'X-коннектор в системе не найден.');
@@ -260,8 +301,10 @@
       } else warn.push(`Блок питания ${V} В для системы подберите вручную.`);
     } else if (V && !fixW) warn.push(`Система ${V} В: блок питания рассчитается, когда будут выбраны светильники.`);
     if (cut.length) warn.push('Подрезка шинопровода: ' + cut.join('; ') + '.');
+    const miss = [...new Set(colorMiss.filter(x => rows.some(r => r.a === x.a)).map(x => `${x.a} (${x.col || 'без цвета'})`))];
+    if (miss.length) warn.push(`В цвет «${col}» нет: ${miss.join(', ')} — взят нейтральный/доступный цвет (обычно скрыт внутри шинопровода).`);
     warn.push('Проверьте по каталогу системы: способ крепления к потолку, тип ввода питания и совместимость с выбранными светильниками.');
-    return { rows: rows.map(r => Object.assign(r, { room })), warn, info: { total, joins, ends, fixW: Math.round(fixW), volt: V || 230 } };
+    return { rows: rows.map(r => Object.assign(r, { room })), warn, info: { total, joins, ends, fixW: Math.round(fixW), volt: V || 230, color: col } };
   }
 
 
@@ -306,6 +349,10 @@
   }
 
   /* ================= Проверка КП по правилам ================= */
+  const COLW = /(?<![а-яa-z])(черн[а-я]*|бел[а-я]*|сер[а-я]*|золот[а-я]*|латун[а-я]*|платин[а-я]*|хром[а-я]*|никел[а-я]*|бронз[а-я]*|медн[а-я]*|графит[а-я]*|матов[а-я]*|глянц[а-я]*|серебр[а-я]*)(?![а-яa-z])/gi;
+  const stripCol = n => norm(n).replace(COLW, '').replace(/[,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  /** Тот же товар в другом цвете (по названию без цвета, в той же системе). */
+  function variantIn(x, col) { const k = stripCol(nameOf(x)); return all().find(y => y.a !== x.a && y.c === x.c && stripCol(nameOf(y)) === k && colorOk(y, col)) || null; }
   function kpRuleCheck(rows) {
     const out = [], by = new Map();
     rows.forEach(r => { const x = MT.get(r.a); const k = r.room || '—'; if (!by.has(k)) by.set(k, []); by.get(k).push({ r, x }); });
@@ -318,6 +365,21 @@
         if (x.st === 'Акция') W(room, 'info', `${x.a}: статус «Акция» (распродажа) — проверьте остаток`);
       }
       const items = list.filter(v => v.x), lum = items.filter(v => ['tech', 'decor'].includes(MT.cls(v.x)) && !['комплектующие', 'аксессуар', 'профиль', 'шинопровод', 'лента'].includes(MT.kind(v.x)));
+      // лента в профиле: ширина площадки и «точки»
+      { const st = items.filter(v => /^светодиодная лента/i.test(nameOf(v.x))), pr = items.filter(v => MT.kind(v.x) === 'профиль' && v.x.g === 'Ledstrip');
+        if (st.length && pr.length) for (const a of st) for (const b of pr) { const f = profileFit(b.x, a.x);
+          if (!f.fits) W(room, 'error', `${a.x.a} (${f.strip_width} мм) не помещается в профиль ${b.x.a}: площадка ${f.platform_width} мм`);
+          else if (f.dots) W(room, 'warn', `Зернистость: ${a.x.a} в ${b.x.a} — до рассеивателя ≈${f.led_to_diffuser} мм < шага светодиодов ${f.led_pitch} мм; предупредите клиента или возьмите COB / профиль глубже`); } }
+      // трековые системы: комплектующие в цвет шинопровода
+      const railC = items.filter(v => MT.kind(v.x) === 'шинопровод' && v.x.c).filter((v, i, A) => A.findIndex(w => w.x.c === v.x.c && w.x.col === v.x.col) === i);
+      for (const rv of railC) {
+        const col = rv.x.col; if (!col) continue;
+        items.filter(v => v.x.c === rv.x.c && ['комплектующие', 'аксессуар', 'шинопровод'].includes(MT.kind(v.x)) && v.x.col && !colorOk(v.x, col)).forEach(v => {
+          const alt = variantIn(v.x, col);
+          if (alt) W(room, 'error', `${v.x.a} (${v.x.col}) — не в цвет шинопровода ${rv.x.a} (${col}); нужен ${alt.a}`);
+          else if (!/сер|алюмин|прозрач/i.test(v.x.col)) W(room, 'warn', `${v.x.a} (${v.x.col}) — не в цвет шинопровода ${rv.x.a} (${col}); в цвет «${col}» такого нет`);
+        });
+      }
       if (bath) lum.forEach(v => { const ip = MT.features(v.x).ip || 20; if (ip < 44) W(room, 'error', `${v.x.a}: IP${ip} во влажном помещении — нужен IP44 и выше`); });
       const cols = [...new Set(lum.map(v => MT.features(v.x).col).filter(Boolean))];
       if (cols.length > 1) W(room, 'info', `Разные цвета корпусов: ${cols.join(', ')} — проверьте, что так задумано`);
@@ -533,6 +595,6 @@
     return out;
   }
 
-  const KITS = { lampFor, decorFor, trackShape, trackFixture, STRIP_USE, pickTier, lentaCalc, trackSystems, trackCalc, daliCalc, kpRuleCheck, kpCompare, roomKit, wizard, explication, VARIANTS };
+  const KITS = { stripPitch, profileFit, variantIn, lampFor, decorFor, trackShape, trackFixture, STRIP_USE, pickTier, lentaCalc, trackSystems, trackCalc, daliCalc, kpRuleCheck, kpCompare, roomKit, wizard, explication, VARIANTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = KITS; else root.KITS = KITS;
 })(typeof window !== 'undefined' ? window : globalThis);

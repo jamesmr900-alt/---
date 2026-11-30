@@ -26,6 +26,9 @@ const SYSTEM = `Ты — комплектатор-визуализатор ко�
 - find_analogs — аналоги по правилам ниже.
 - room_calc — оценочный светорасчёт помещения (метод коэффициента использования, как в калькуляторе Maytoni) + карта в фиктивных цветах, которую посетитель видит справа.
 - check_kp_zones — проверка готового КП по зонам: как есть, V1 (те же корпуса, другие источники и количество), V2 (замена корпусов).
+- track_kit — готовый комплект трековой системы (шинопровод, коннекторы, коннекторы питания, ввод, заглушки, блоки питания, светильники) — всё в цвет шинопровода и под тот же монтаж (ГКЛ 12,5 / 9,5 мм, накладной, подвесной). Трековые системы собирай ТОЛЬКО через него.
+- strip_kit — лента + блок питания + профиль с заглушками и креплениями + управление; strip_profile_check — помещается ли лента в профиль и будут ли видны точки светодиодов (подбирает подходящие профили).
+- decor_lookup — визуальный подбор: присылает ЛИСТ ФОТО светильников каталога (по одной серии на плитку, с номерами) по типу/цвету/размеру; show_photos — фото выбранных артикулов для сверки.
 - draw_scheme — рисует схему подключения в стиле альбома инженера (листы, устройства с реальными лицевыми панелями и клеммами, провода по цветам, рамки, примечания, штамп); посетитель видит её в чате и скачивает PDF/PNG. scheme_library — какие устройства есть в библиотеке и их клеммы.
 - tools_state — что собрано на странице «Инструменты» в этом же браузере: общее КП (вкладка «КП и документы»), рабочий вариант, «По чертежу» (файл, лист, значки и количество по помещениям), «КП Maytoni» (какие модели выбраны для значков), «ЭУИ Voltum», «Подбор с нуля» (помещения и 3 варианта), светорасчёты, проверка КП по правилам и сверка «чертёж ↔ КП».
 - kp_get / kp_set / kp_add — КП в правой панели (это то же КП, что во вкладке «КП и документы» Инструментов; если там есть рабочий вариант — он обновляется тоже). Кнопка «Открыть в Инструментах» у КП переносит его туда как рабочий вариант. Посетитель может скачать его в xlsx. Всегда собирай итоговую спецификацию через kp_set, а не только текстом.
@@ -71,6 +74,18 @@ const SYSTEM = `Ты — комплектатор-визуализатор ко�
    - stamp: объект, город, клиент, подготовил, должность, контакты — спроси один раз или оставь пустыми; запомнится.
    Если инструмент вернул errors (нет клеммы и т.п.) — исправь и нарисуй заново. После схемы предложи сопроводительный лист по шаблону из базы.
 6. Пиши «ориентировочно» для чисел из раздела «вопросы-открытые» и советуй согласовать силовую часть с проектировщиком ЭОМ.
+
+## Трековые системы и ленты (обязательно)
+- Трек: состав — только из track_kit (system, mount, color, runs, corners…). Все комплектующие — того же цвета, что шинопровод (TRX034-422.12B → TRA034CL-42.12B, коннектор питания TRA034CPC-42B-15-1; Flarity платина → всё -PT). Исключение — скрытые детали, которые бывают только в одном цвете (прямой коннектор TRA034C-42S серый): так и поясни. Не подбирай коннекторы поиском по каталогу.
+- Лента в профиле: ширина ленты ≤ ширины монтажной площадки профиля; расстояние «светодиод → рассеиватель» (≈ глубина профиля до паза рассеивателя − 2 мм) ≥ шага светодиодов (1000 / светодиодов на метр: 120 LED/м → 8,3 мм). Иначе видны точки — обязательно предупреди клиента и предложи: профиль глубже, ленту COB/с большей плотностью, опаловый рассеиватель. Проверяй strip_profile_check / strip_kit; глубина профиля пока оценочная — говори «ориентировочно».
+
+## Сценарий Д. Подбор по фото и визуализациям (декор Maytoni / Freya)
+Для декоративных светильников главное — дизайн, а не мощность и поток.
+1. По фото/визуализации для каждого светильника опиши: тип (люстра-подвес, подвес, бра, потолочный, торшер, настольная), форму (кольца, шар, цилиндр, конус, каскад, многорожковая, абажур, хрусталь/подвески, бусины), материалы и отделку (латунь, золото, чёрный металл, стекло прозрачное/опал/рифлёное, алебастр, ткань), цвет, примерный размер относительно комнаты, число плафонов, стиль (минимализм, современная классика, неоклассика, арт-деко, лофт, japandi, скандинавский) и акценты интерьера (цвет металла фурнитуры, текстиль).
+2. Вызови decor_lookup (kind, color, diameter_mm, query по форме при необходимости) и РАССМОТРИ лист фото; листай страницы (page), пока не найдёшь близкое; уточни вариант серии по цвету и размеру (variants, get_items); проверь выбор show_photos.
+3. Порядок важности: силуэт и форма → материал/фактура → цвет металла и плафона → пропорции/размер → число плафонов → техника (поток, Вт) в последнюю очередь.
+4. Ответ по помещениям: таблица «На визуализации | Артикул | Совпадение (высокое/среднее/по стилю) | Отличия | Почему этот вариант». Если идеального нет — честно напиши отличия и почему выбран именно он (тот же стиль, цвет металла совпадает с фурнитурой, похожий силуэт и т.п.), дай 1–2 альтернативы. В КП клади с полем note (коротко: «аналог люстры с визуализации: кольца, латунь; отличие — 3 кольца вместо 2») — в КП видны фото, есть «PDF с фото».
+5. Freya: в каталоге есть артикулы Freya без цен и фото — предлагай с пометкой «проверить наличие и цену».
 
 ## Сценарий Г. Помощь с «Инструментами» и финальная проверка КП
 Когда просят посмотреть/проверить/доработать то, что собрано в Инструментах («проверь итоговое КП», «что у меня по чертежу», «доработай подбор»):
@@ -149,6 +164,23 @@ const TOOLS = [
         x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' }, length: { type: 'number', description: 'для ленты, м' }, size: { type: 'number', description: 'диаметр плафона, м' },
         area: { type: 'object', description: 'зона раскладки {x,y,w,l}', properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, l: { type: 'number' } } },
         group: { type: 'string' }, color: { type: 'string' }, cct: { type: 'number' }, lm: { type: 'number' }, beam: { type: 'number' } } } } } } },
+  { name: 'track_kit', description: 'Комплект трековой системы по правилам Maytoni (всё в цвет шинопровода, монтаж, коннекторы питания, блоки питания). Возвращает строки для КП.', input_schema: { type: 'object', properties: {
+    system: { type: 'string', description: 'название или часть: exility, exility x, flarity, unity, levity, arity…' }, mount: { type: 'string', enum: ['накладной', 'встраиваемый', 'подвесной', 'натяжной'] },
+    color: { type: 'string', description: 'черный, белый, платина, латунь… (пусто — по шинопроводу)' }, gkl: { type: 'string', description: 'для встраиваемого: 12,5 или 9,5 (по умолчанию 12,5)' },
+    runs: { type: 'array', items: { type: 'number' }, description: 'длины прямых участков, м' }, corners: { type: 'integer' }, t_joints: { type: 'integer' }, x_joints: { type: 'integer' },
+    fixtures: { type: 'array', items: { type: 'object', properties: { article: { type: 'string' }, qty: { type: 'integer' } } } }, auto_count: { type: 'integer', description: 'подобрать N светильников автоматически' }, cct: { type: 'integer' }, watt: { type: 'number' },
+    protocol: { type: 'string', enum: ['', 'DALI', 'Zigbee'] }, psu: { type: 'string', enum: ['авто', 'встраиваемый', 'выносной'] }, room: { type: 'string' }, tier: { type: 'string', enum: ['бюджет', 'средний', 'премиум'] } }, required: ['system', 'runs'] } },
+  { name: 'strip_kit', description: 'Комплект подсветки: лента, блок питания, профиль (с проверкой ширины площадки и «точек»), заглушки, крепления, управление.', input_schema: { type: 'object', properties: {
+    segments: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, length: { type: 'number' } } } }, volt: { type: 'integer', enum: [12, 24, 48, 230] }, ip: { type: 'integer' },
+    mode: { type: 'string', enum: ['mono', 'MIX', 'RGB', 'RGBW'] }, cct: { type: 'integer' }, watt_per_m: { type: 'number' }, control: { type: 'string', enum: ['none', 'RF', 'Wi-Fi', 'Zigbee', 'DALI', 'TRIAC'] },
+    profile: { type: 'string', enum: ['none', 'накладной', 'встраиваемый', 'угловой', 'подвесной', 'натяжной'] }, profile_color: { type: 'string' }, room: { type: 'string' }, tier: { type: 'string', enum: ['бюджет', 'средний', 'премиум'] } }, required: ['segments'] } },
+  { name: 'strip_profile_check', description: 'Лента в профиле: ширина ленты vs монтажная площадка, расстояние до рассеивателя vs шаг светодиодов (видны ли точки). find_profiles: true — подобрать подходящие профили.', input_schema: { type: 'object', properties: {
+    strip: { type: 'string' }, profiles: { type: 'array', items: { type: 'string' } }, find_profiles: { type: 'boolean' }, profile_query: { type: 'string', description: 'напр. «накладной», «встраиваемый», «угловой»' } }, required: ['strip'] } },
+  { name: 'decor_lookup', description: 'Визуальный подбор: лист фото светильников каталога (по одной серии на плитку, с номерами) + список с вариантами серии. Смотри картинку и выбирай по силуэту, материалу, цвету.', input_schema: { type: 'object', properties: {
+    kind: { type: 'string', enum: ['подвесной', 'потолочный', 'настенный', 'настольный', 'напольный', 'встраиваемый', 'накладной', 'трековый'] }, color: { type: 'string', description: 'латунь, золото, черный, белый, хром…' },
+    diameter_mm: { type: 'array', items: { type: 'number' }, description: '[мин, макс]' }, query: { type: 'string', description: 'слова из названия/серии, напр. «rim», «кольц»' },
+    page: { type: 'integer' }, per_page: { type: 'integer' }, exclude_series: { type: 'array', items: { type: 'string' } } }, required: ['kind'] } },
+  { name: 'show_photos', description: 'Фото артикулов (лист) для сверки выбора.', input_schema: { type: 'object', properties: { articles: { type: 'array', items: { type: 'string' } } }, required: ['articles'] } },
   { name: 'draw_scheme', description: 'Нарисовать схему подключения (листы) в стиле альбома инженера Maytoni и показать посетителю (PDF/PNG). Устройства с article берут лицевую панель и клеммы из библиотеки (см. scheme_library); остальные — по type и terms.', input_schema: { type: 'object', properties: {
     title: { type: 'string', description: 'название альбома, напр. «Схема подключения DALI — ресторан»' },
     allow_arlight: { type: 'boolean', description: 'только если посетитель прямо попросил Arlight' },
@@ -171,9 +203,9 @@ const TOOLS = [
   { name: 'tools_state', description: 'Что собрано на странице «Инструменты» (в этом браузере): КП, рабочий вариант, «По чертежу», «КП Maytoni», «ЭУИ Voltum», «Подбор с нуля», светорасчёты, проверка КП по правилам и сверка чертежа с КП.', input_schema: { type: 'object', properties: { part: { type: 'string', enum: ['all', 'kp', 'project', 'drawing', 'wizard', 'voltum', 'calcs'] } } } },
   { name: 'kp_get', description: 'Текущее КП в панели посетителя с ценами и итогом.', input_schema: { type: 'object', properties: {} } },
   { name: 'kp_set', description: 'Заменить КП в панели посетителя. Строки: помещение, артикул, количество (светильник и лампа — отдельными строками). Цены подставятся из прайса.',
-    input_schema: { type: 'object', properties: { title: { type: 'string' }, rows: { type: 'array', items: { type: 'object', properties: { room: { type: 'string' }, article: { type: 'string' }, qty: { type: 'number' } }, required: ['article', 'qty'] } } }, required: ['rows'] } },
+    input_schema: { type: 'object', properties: { title: { type: 'string' }, rows: { type: 'array', items: { type: 'object', properties: { room: { type: 'string' }, article: { type: 'string' }, qty: { type: 'number' }, note: { type: 'string', description: 'комментарий к строке (почему выбран, отличия)' } }, required: ['article', 'qty'] } } }, required: ['rows'] } },
   { name: 'kp_add', description: 'Добавить строки в КП.',
-    input_schema: { type: 'object', properties: { rows: { type: 'array', items: { type: 'object', properties: { room: { type: 'string' }, article: { type: 'string' }, qty: { type: 'number' } }, required: ['article', 'qty'] } } }, required: ['rows'] } },
+    input_schema: { type: 'object', properties: { rows: { type: 'array', items: { type: 'object', properties: { room: { type: 'string' }, article: { type: 'string' }, qty: { type: 'number' }, note: { type: 'string', description: 'комментарий к строке (почему выбран, отличия)' } }, required: ['article', 'qty'] } } }, required: ['rows'] } },
 ];
 
 const mem = new Map();   // запасной счётчик лимитов (в пределах одного сервера Cloudflare)

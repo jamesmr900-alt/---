@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611301234">
+<link rel="stylesheet" href="css/app.css?v=202611301316">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,7 @@
     <div class="side">
       <div class="card">
         <div class="row" style="justify-content:space-between"><h3 style="margin:0" id="kpTitle">КП</h3>
-          <div class="row"><button class="b sm" id="kpTools" title="Открыть это КП как рабочий вариант на странице «Инструменты» и дорабатывать там">Открыть в Инструментах</button><button class="b ghost sm" id="kpX">Скачать xlsx</button><button class="b ghost sm" id="kpClr">Очистить</button></div></div>
+          <div class="row"><button class="b sm" id="kpTools" title="Открыть это КП как рабочий вариант на странице «Инструменты» и дорабатывать там">Открыть в Инструментах</button><button class="b ghost sm" id="kpX">Скачать xlsx</button><button class="b ghost sm" id="kpPdf" title="КП по помещениям с фото и комментариями">PDF с фото</button><button class="b ghost sm" id="kpClr">Очистить</button></div></div>
         <div id="kpBox" style="margin-top:8px"></div>
       </div>
       <div class="card" id="v3dCard" hidden><div class="row" style="justify-content:space-between"><h3 style="margin:0" id="v3dTitle">3D</h3><button class="b ghost sm" id="v3dClose">Скрыть</button></div><div id="v3d" style="margin-top:8px"></div><div id="v3dList" class="mute" style="margin-top:6px"></div></div>
@@ -41,17 +41,18 @@
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611301234"></script>
-<script src="js/agent-def.js?v=202611301234"></script>
-<script src="js/eng-kb.js?v=202611301234"></script>
-<script src="js/engine.js?v=202611301234"></script>
-<script src="js/kits.js?v=202611301234"></script>
-<script src="js/devices-lib.js?v=202611301234"></script>
-<script src="js/scheme.js?v=202611301234"></script>
-<script src="js/help.js?v=202611301234"></script>
-<script src="js/help-content.js?v=202611301234"></script>
-<script src="js/ui.js?v=202611301234"></script>
-<script type="module" src="js/viz3d.js?v=202611301234"></script>
+<script src="js/config.js?v=202611301316"></script>
+<script src="js/agent-def.js?v=202611301316"></script>
+<script src="js/eng-kb.js?v=202611301316"></script>
+<script src="js/engine.js?v=202611301316"></script>
+<script src="js/kits.js?v=202611301316"></script>
+<script src="js/devices-lib.js?v=202611301316"></script>
+<script src="js/scheme.js?v=202611301316"></script>
+<script src="js/help.js?v=202611301316"></script>
+<script src="js/help-content.js?v=202611301316"></script>
+<script src="js/ui.js?v=202611301316"></script>
+<script src="js/docs.js?v=202611301316"></script>
+<script type="module" src="js/viz3d.js?v=202611301316"></script>
 <script>
 (async function () {
   'use strict';
@@ -93,8 +94,9 @@
   }
   function persist() {
     try {   // вложения (base64) не сохраняем — только текст
-      const slim = history.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : m.content.map(b =>
-        b.type === 'image' || b.type === 'document' ? { type: 'text', text: '[вложение было в исходном сообщении]' } : b) }));
+      const strip = b => b.type === 'image' || b.type === 'document' ? { type: 'text', text: '[вложение было в исходном сообщении]' }
+        : b.type === 'tool_result' && Array.isArray(b.content) ? Object.assign({}, b, { content: b.content.map(strip) }) : b;
+      const slim = history.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : m.content.map(strip) }));
       localStorage.setItem(HKEY, JSON.stringify({ history: slim, log: log.slice(-200) }));
     } catch (e) { }
   }
@@ -218,6 +220,22 @@
     }
     return out;
   }
+  /* ---------- Листы фото для визуального подбора (картинка уходит модели в результате инструмента) ---------- */
+  async function photoSheet(tiles) {
+    if (!tiles.length) return null;
+    const C = Math.min(6, tiles.length), R = Math.ceil(tiles.length / C), TW = 180, TH = 205;
+    const cv = document.createElement('canvas'); cv.width = C * TW; cv.height = R * TH; const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    await Promise.all(tiles.map((t, k) => new Promise(ok => {
+      const x0 = (k % C) * TW, y0 = Math.floor(k / C) * TH, u = MT.imgOf(t.x);
+      g.fillStyle = '#111'; g.font = 'bold 13px Arial'; g.fillText(t.label.slice(0, 24), x0 + 6, y0 + 16);
+      g.strokeStyle = '#ddd'; g.strokeRect(x0 + 1, y0 + 1, TW - 2, TH - 2);
+      if (!u) return ok();
+      const im = new Image(); im.onload = () => { const k2 = Math.min(160 / im.width, 170 / im.height); g.drawImage(im, x0 + (TW - im.width * k2) / 2, y0 + 24 + (175 - im.height * k2) / 2, im.width * k2, im.height * k2); ok(); };
+      im.onerror = () => ok(); im.src = u;
+    })));
+    return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.82).split(',')[1] } };
+  }
   /* ---------- Схемы подключения ---------- */
   const SCHKEY = 'maytoni_schemes_v1';
   const schemes = () => readJ(SCHKEY) || {};
@@ -317,6 +335,60 @@
       $('#v3dCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return { shown: true, luminaires: view3d.luminaires, light_sources_rendered: view3d.lights, note: 'посетитель видит интерактивную 3D-сцену справа' };
     },
+    track_kit: i => {
+      const sys = KITS.trackSystems(), q = String(i.system || '').toLowerCase();
+      const system = sys.find(s => s.toLowerCase() === q) || sys.find(s => s.toLowerCase().includes(q)) || sys.find(s => q && q.split(/\s+/).every(w => s.toLowerCase().includes(w)));
+      if (!system) return { error: 'система не найдена', systems: sys };
+      const r = KITS.trackCalc({ system, mount: i.mount || 'накладной', color: i.color || '', gkl: i.gkl, runs: i.runs || [], L: i.corners || 0, T: i.t_joints || 0, X: i.x_joints || 0,
+        fixtures: (i.fixtures || []).map(f => ({ a: f.article, qty: f.qty })), auto: i.auto_count ? { count: i.auto_count, cct: i.cct, w: i.watt } : null, tier: i.tier, room: i.room, psu: i.psu, protocol: i.protocol });
+      if (r.error) return r;
+      return { system, color: r.info.color, rows: r.rows.map(x => ({ room: x.room, article: x.a, qty: x.qty, name: x.n, color: (MT.get(x.a) || {}).col, note: x.note, group: x.group })), warnings: r.warn, info: r.info,
+        hint: 'это готовый комплект: всё в цвет шинопровода; клади в КП как есть (kp_add), не заменяй комплектующие вручную' };
+    },
+    strip_kit: i => {
+      const r = KITS.lentaCalc({ segments: (i.segments || []).map(s => ({ name: s.name, len: s.length })), volt: i.volt || 24, ip: i.ip || 20, mode: i.mode || 'mono', cct: i.cct || 3000, wpm: i.watt_per_m,
+        control: i.control || 'none', profile: i.profile || 'none', profileColor: i.profile_color, tier: i.tier, room: i.room });
+      if (r.error) return r;
+      const strip = MT.get(r.info.strip), prof = r.rows.find(x => x.group === 'Профиль' && MT.kind(MT.get(x.a) || {}) === 'профиль');
+      return { rows: r.rows.map(x => ({ room: x.room, article: x.a, qty: x.qty, name: x.n, note: x.note, group: x.group })), warnings: r.warn, info: r.info,
+        strip_in_profile: prof ? KITS.profileFit(MT.get(prof.a), strip) : undefined };
+    },
+    strip_profile_check: i => {
+      const s = MT.get(i.strip), out = [];
+      if (!s) return { error: 'лента не найдена' };
+      for (const a of i.profiles || []) { const p = MT.get(a); out.push(p ? KITS.profileFit(p, s) : { profile: a, error: 'нет в каталоге' }); }
+      if (i.find_profiles) {
+        const fit = MT.catalog.filter(x => MT.inPrice(x) && x.g === 'Ledstrip' && MT.kind(x) === 'профиль' && /профиль/i.test(x.n || '')).map(p => ({ p, f: KITS.profileFit(p, s) }))
+          .filter(o => o.f.fits && !o.f.dots && (!i.profile_query || (o.p.n + ' ' + (o.p.se || '')).toLowerCase().includes(String(i.profile_query).toLowerCase())))
+          .sort((a, b) => a.p.p - b.p.p).slice(0, 12);
+        return { strip: s.a, pitch: KITS.stripPitch(s), checked: out, suitable_profiles: fit.map(o => ({ article: o.p.a, name: o.p.n, price: o.p.p, color: o.p.col, fit: o.f.text })) };
+      }
+      return { strip: s.a, pitch: KITS.stripPitch(s), checked: out };
+    },
+    decor_lookup: async i => {
+      const KIND = { 'люстра': 'подвесной', 'подвес': 'подвесной', 'бра': 'настенный', 'торшер': 'напольный', 'настольная': 'настольный' };
+      const kind = KIND[i.kind] || i.kind;
+      let L = MT.catalog.filter(x => MT.inPrice(x) && ['Decor', 'Technical', 'Outdoor'].includes(x.g) && x.i && (!kind || MT.kind(x) === kind));
+      if (i.query) { const ws = String(i.query).toLowerCase().split(/\s+/).filter(Boolean); const f = L.filter(x => ws.every(w => ((x.n || '') + ' ' + (x.se || '') + ' ' + (x.c || '') + ' ' + x.a).toLowerCase().includes(w))); if (f.length) L = f; }
+      const want = i.color ? String(i.color).toLowerCase().slice(0, 4) : '';
+      if (i.diameter_mm && i.diameter_mm.length) { const [a, b] = i.diameter_mm; const f = L.filter(x => { const d = x.dm || x.wd || x.l; return !d || (d >= (a || 0) * 0.8 && d <= (b || 1e9) * 1.2); }); if (f.length > 5) L = f; }
+      // по одной позиции на серию (в нужном цвете, если есть) — варианты перечислены текстом
+      const bySer = new Map();
+      for (const x of L) { const k = (x.se || x.n || x.a) + '|' + MT.kind(x); if (!bySer.has(k)) bySer.set(k, []); bySer.get(k).push(x); }
+      let groups = [...bySer.values()].map(g => { const c = want ? g.filter(x => String(x.col || '').toLowerCase().includes(want)) : []; return { rep: (c.length ? c : g).slice().sort((a, b) => a.p - b.p)[0], all: g, colorHit: !!c.length }; });
+      if (want) groups.sort((a, b) => b.colorHit - a.colorHit);
+      const ex = new Set((i.exclude_series || []).map(s => String(s).toLowerCase())); groups = groups.filter(g => !ex.has(String(g.rep.se || '').toLowerCase()));
+      const per = Math.min(i.per_page || 30, 36), page = Math.max(1, i.page || 1), pages = Math.ceil(groups.length / per), part = groups.slice((page - 1) * per, page * per);
+      const list = part.map((g, n) => ({ n: (page - 1) * per + n + 1, article: g.rep.a, series: g.rep.se, name: g.rep.n, price: g.rep.p,
+        variants: g.all.length > 1 ? g.all.slice(0, 12).map(x => `${x.a} ${x.col || ''}${x.dm ? ' Ø' + x.dm : ''}${x.w ? ' ' + x.w + 'Вт' : ''}`).join('; ') : undefined }));
+      const sheet = await photoSheet(part.map((g, n) => ({ x: g.rep, label: `#${(page - 1) * per + n + 1} ${g.rep.se || g.rep.a}` })));
+      return { __blocks: [{ type: 'text', text: JSON.stringify({ kind, found_series: groups.length, page, pages, items: list, hint: 'смотри картинку: номера на плитках = n в списке; следующая страница — page+1' }) }].concat(sheet ? [sheet] : []) };
+    },
+    show_photos: async i => {
+      const items = (i.articles || []).slice(0, 36).map(a => MT.get(a)).filter(Boolean);
+      const sheet = await photoSheet(items.map(x => ({ x, label: x.a })));
+      return { __blocks: [{ type: 'text', text: JSON.stringify(items.map(x => ({ article: x.a, name: x.n, color: x.col, price: x.p, photo: !!x.i }))) }].concat(sheet ? [sheet] : []) };
+    },
     draw_scheme: i => {
       if (!window.MT_SCHEME) throw new Error('модуль схем не загрузился');
       if (!i.sheets || !i.sheets.length) throw new Error('нужен хотя бы один лист (sheets)');
@@ -331,14 +403,14 @@
     },
     scheme_library: i => MT_SCHEME.library({ allow_arlight: !!i.allow_arlight }),
     tools_state: i => toolsState(i.part),
-    kp_get: () => { const p = kp.priced(); return { title: kp.get().title, total_rub: p.total, missing_price: p.missing, rows: p.lines.map(l => ({ room: l.room, article: l.a, name: l.n, qty: l.qty, price: l.p, sum: l.sum })) }; },
-    kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty })), i.title); syncProject(); return TOOLS.kp_get(); },
-    kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty }))); syncProject(); return TOOLS.kp_get(); },
+    kp_get: () => { const p = kp.priced(); return { title: kp.get().title, total_rub: p.total, missing_price: p.missing, rows: p.lines.map(l => ({ room: l.room, article: l.a, name: l.n, qty: l.qty, price: l.p, sum: l.sum, note: l.note })) }; },
+    kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty, note: r.note })), i.title); syncProject(); return TOOLS.kp_get(); },
+    kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty, note: r.note }))); syncProject(); return TOOLS.kp_get(); },
   };
   window.MT_TOOLS = TOOLS;   // для тестов
   const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
-    draw_scheme: 'рисую схему подключения', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах' };
+    draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах' };
 
   /* ---------- Диалог ---------- */
   function askCode() {
@@ -351,9 +423,10 @@
     // лимит запроса ~4,5 МБ: старые вложения заменяем пометкой (модель их уже видела)
     let body = JSON.stringify({ messages: history });
     for (let i = 0; body.length > 4.2e6 && i < history.length - 1; i++) {
-      const m = history[i]; if (m.role !== 'user' || !Array.isArray(m.content)) continue;
-      if (m.content.some(b => b.type === 'image' || b.type === 'document')) {
-        m.content = m.content.map(b => b.type === 'image' || b.type === 'document' ? { type: 'text', text: '[вложение было показано раньше]' } : b);
+      const m = history[i]; if (m.role !== 'user' || !Array.isArray(m.content) || i >= history.length - 2) continue;
+      const isImg = b => b.type === 'image' || b.type === 'document', nested = b => b.type === 'tool_result' && Array.isArray(b.content) && b.content.some(isImg);
+      if (m.content.some(b => isImg(b) || nested(b))) {
+        m.content = m.content.map(b => isImg(b) ? { type: 'text', text: '[вложение было показано раньше]' } : nested(b) ? Object.assign({}, b, { content: b.content.map(c => isImg(c) ? { type: 'text', text: '[фото было показано раньше]' } : c) }) : b);
         body = JSON.stringify({ messages: history });
       }
     }
@@ -410,7 +483,7 @@
     let maxT = SLIM && SLIM.tools ? SLIM.tools.maxCount : 0;
     const defs = (window.MT_AGENT ? MT_AGENT.TOOLS : []).slice(0, maxT || 0);
     const tools = defs.map(d => ({ name: d.name, description: d.description.slice(0, 1000), inputSchema: d.input_schema,
-      execute: input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name] || d.name)); const out = TOOLS[d.name](input || {}); let r = JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
+      execute: async input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name] || d.name)); let out = await TOOLS[d.name](input || {}); if (out && out.__blocks) out = out.__blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') + '\n(фото кандидатов в этом режиме не передаются — выбирай по названиям и серии)'; let r = typeof out === 'string' ? out : JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
     let bubble = null; const wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false);
     $('#status').textContent = 'думаю…';
     try {
@@ -456,7 +529,8 @@
         for (const u of uses) {
           add('tool', '⚙ ' + esc(TOOL_LABEL[u.name] || u.name), true);
           let out, isErr = false;
-          try { out = TOOLS[u.name] ? TOOLS[u.name](u.input || {}) : { error: 'нет такого инструмента' }; } catch (e) { out = { error: e.message }; isErr = true; }
+          try { out = TOOLS[u.name] ? await TOOLS[u.name](u.input || {}) : { error: 'нет такого инструмента' }; } catch (e) { out = { error: e.message }; isErr = true; }
+          if (out && out.__blocks) { results.push({ type: 'tool_result', tool_use_id: u.id, content: out.__blocks }); continue; }
           let s = JSON.stringify(out); if (s.length > 40000) s = s.slice(0, 40000) + '…';
           results.push({ type: 'tool_result', tool_use_id: u.id, content: s, is_error: isErr || undefined });
         }
@@ -474,10 +548,11 @@
   $('#newChat').onclick = () => { history = []; cturns = []; log = []; persist(); try { localStorage.removeItem(CKEY); } catch (e) { } $('#msgs').innerHTML = ''; welcome(); };
 
   /* ---------- Старт ---------- */
-  MTUI.renderKP($('#kpBox'), { compact: true });
+  MTUI.renderKP($('#kpBox'), { compact: true, photos: true });
   const t = () => $('#kpTitle').textContent = kp.get().title || 'КП'; kp.on(t); t();
   $('#v3dClose').onclick = () => { if (view3d) view3d.dispose(); view3d = null; $('#v3d').innerHTML = ''; $('#v3dCard').hidden = true; };
   $('#kpX').onclick = () => kp.exportXlsx();
+  $('#kpPdf').onclick = async e => { const b = e.target; if (!kp.get().rows.length) return; b.disabled = true; b.textContent = 'готовлю…'; try { await MTDOC.kpPDF(kp.get().rows, { title: kp.get().title }); } catch (er) { alertMsg('PDF: ' + er.message); } b.disabled = false; b.textContent = 'PDF с фото'; };
   $('#kpTools').onclick = e => {
     const b = e.target, base = 'Открыть в Инструментах';
     if (!kp.get().rows.length) { b.textContent = 'КП пустое'; setTimeout(() => b.textContent = base, 2000); return; }

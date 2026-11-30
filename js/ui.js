@@ -25,8 +25,8 @@
   function kpSave() { try { localStorage.setItem(KEY, JSON.stringify(KP)); } catch (e) { } subs.forEach(f => f(KP)); }
   const kp = {
     get: () => KP,
-    set(rows, title) { KP = { title: title || KP.title || 'КП', rows: rows.map(r => ({ room: r.room || '', a: String(r.a || r.article || '').trim(), qty: +r.qty || 1 })) }; kpSave(); },
-    add(rows) { for (const r of rows) { const a = String(r.a || r.article || '').trim(); const ex = KP.rows.find(x => x.a === a && x.room === (r.room || '')); if (ex) ex.qty += +r.qty || 1; else KP.rows.push({ room: r.room || '', a, qty: +r.qty || 1 }); } kpSave(); },
+    set(rows, title) { KP = { title: title || KP.title || 'КП', rows: rows.map(r => Object.assign({ room: r.room || '', a: String(r.a || r.article || '').trim(), qty: +r.qty || 1 }, r.note ? { note: String(r.note) } : {})) }; kpSave(); },
+    add(rows) { for (const r of rows) { const a = String(r.a || r.article || '').trim(); const ex = KP.rows.find(x => x.a === a && x.room === (r.room || '')); if (ex) ex.qty += +r.qty || 1; else KP.rows.push(Object.assign({ room: r.room || '', a, qty: +r.qty || 1 }, r.note ? { note: String(r.note) } : {})); } kpSave(); },
     update(i, patch) { Object.assign(KP.rows[i], patch); kpSave(); },
     remove(i) { KP.rows.splice(i, 1); kpSave(); },
     clear() { KP = { title: 'КП', rows: [] }; kpSave(); },
@@ -46,16 +46,16 @@
     const draw = () => {
       const { lines, total, missing } = kp.priced();
       if (!lines.length) { el.innerHTML = '<p class="mute">КП пока пустое. Добавляйте позиции из каталога, расчёта или попросите ассистента.</p>'; return; }
-      let room = null, h = '<div class="scroll"><table class="t"><tr><th>Помещение</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">РРЦ</th><th class="num">Сумма</th><th></th></tr>';
+      let room = null, h = '<div class="scroll"><table class="t"><tr>' + (opts.photos ? '<th></th>' : '') + '<th>Помещение</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">РРЦ</th><th class="num">Сумма</th><th></th></tr>';
       lines.forEach((l, i) => {
-        h += `<tr><td>${opts.compact ? esc(l.room) : `<input data-i="${i}" data-f="room" value="${esc(l.room)}">`}</td>
+        h += `<tr>${opts.photos ? `<td>${img(MT.get(l.a), 44)}</td>` : ''}<td>${opts.compact ? esc(l.room) : `<input data-i="${i}" data-f="room" value="${esc(l.room)}">`}</td>
           <td>${esc(l.a)}${l.st ? ` <span class="pill ${l.st === 'Новинка' ? 'new' : ''}">${esc(l.st)}</span>` : ''}</td>
-          <td>${esc(l.n)}</td>
+          <td>${esc(l.n)}${l.note ? `<div class="mute" style="font-size:12px;margin-top:2px">${esc(l.note)}</div>` : ''}</td>
           <td class="num">${opts.compact ? l.qty : `<input type="number" min="0" style="width:64px" data-i="${i}" data-f="qty" value="${l.qty}">`}</td>
           <td class="num">${rub(l.p)}</td><td class="num">${rub(l.sum)}</td>
           <td><button class="b ghost sm" data-del="${i}" title="Удалить">✕</button></td></tr>`;
       });
-      h += `<tr><td colspan="5"><b>Итого</b> · ${lines.length} поз.</td><td class="num"><b>${rub(total)}</b></td><td></td></tr></table></div>`;
+      h += `<tr>${opts.photos ? '<td></td>' : ''}<td colspan="5"><b>Итого</b> · ${lines.length} поз.</td><td class="num"><b>${rub(total)}</b></td><td></td></tr></table></div>`;
       if (missing.length) h += `<p class="mute">Нет цены в прайсе 2026: ${esc(missing.join(', '))}</p>`;
       el.innerHTML = h;
       el.querySelectorAll('input[data-i]').forEach(inp => inp.onchange = () => kp.update(+inp.dataset.i, { [inp.dataset.f]: inp.dataset.f === 'qty' ? +inp.value : inp.value }));
