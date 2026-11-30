@@ -9,6 +9,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OBJLoader } from '../vendor/OBJLoader.js';
+import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 
 /* ---------- 3D-модели светильников: библиотека сайта (data/models/index.json: {"артикул или серия": "файл.glb"})
    и модели, загруженные пользователем (хранятся в браузере, IndexedDB). Ключ — артикул, начало артикула или серия. ---------- */
@@ -22,7 +23,7 @@ async function idbDel(k) { try { const db = await idb(); await new Promise(ok =>
 function parseModel(buf, ext) {
   return new Promise((ok, no) => {
     if (ext === 'obj') { try { ok(new OBJLoader().parse(new TextDecoder().decode(buf))); } catch (e) { no(e); } return; }
-    new GLTFLoader().parse(buf, '', g => ok(g.scene), no);
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', g => ok(g.scene), no);
   });
 }
 let userLoaded = false;
@@ -30,7 +31,7 @@ async function loadUser() { if (userLoaded) return; userLoaded = true; for (cons
 async function loadIndex() { if (libIndex) return libIndex; try { const r = await fetch('data/models/index.json?v=' + (window.ASSET_V || '')); libIndex = r.ok ? await r.json() : {}; } catch (e) { libIndex = {}; } return libIndex; }
 function keyFor(article, series) {
   const a = String(article || '').toLowerCase(), se = String(series || '').toLowerCase();
-  const keys = [...new Set([...RAW.keys(), ...Object.keys(libIndex || {}).map(k => k.toLowerCase())])];
+  const keys = [...new Set([...RAW.keys(), ...Object.keys(libIndex || {}).filter(k => !k.startsWith('__')).map(k => k.toLowerCase())])];
   let best = null;
   for (const k of keys) if ((a && (a === k || a.startsWith(k + '-') || a.startsWith(k))) || (se && se === k)) if (!best || k.length > best.length) best = k;
   return best;
@@ -44,7 +45,7 @@ export async function prepare(scene) {
     if (MODELS.has(k)) continue;
     try {
       let raw = RAW.get(k);
-      if (!raw) { const file = Object.entries(libIndex).find(([kk]) => kk.toLowerCase() === k)[1]; const r = await fetch('data/models/' + file); raw = { buf: await r.arrayBuffer(), ext: /\.obj$/i.test(file) ? 'obj' : 'glb' }; }
+      if (!raw) { const file = Object.entries(libIndex).find(([kk]) => kk.toLowerCase() === k)[1]; const base = libIndex.__base || 'data/models/'; let r = await fetch(base + file).catch(() => null); if ((!r || !r.ok) && libIndex.__mirror) r = await fetch(libIndex.__mirror + file); if (!r || !r.ok) throw new Error('нет файла ' + file); raw = { buf: await r.arrayBuffer(), ext: /\.obj$/i.test(file) ? 'obj' : 'glb' }; }
       MODELS.set(k, await parseModel(raw.buf, raw.ext));
     } catch (e) { console.warn('модель', k, e); MODELS.set(k, null); }
   }
@@ -59,7 +60,7 @@ export async function addModels(files) {
   }
   return done;
 }
-export async function listModels() { await loadUser(); await loadIndex(); return { user: [...RAW.keys()], library: Object.keys(libIndex || {}) }; }
+export async function listModels() { await loadUser(); await loadIndex(); return { user: [...RAW.keys()], library: Object.keys(libIndex || {}).filter(k => !k.startsWith('__')) }; }
 export async function clearModels() { await idbDel(null); for (const k of RAW.keys()) MODELS.delete(k); RAW.clear(); }
 /** Экземпляр модели, отмасштабированный по габаритам каталога (мм) или по единицам файла. */
 function modelInstance(article, series, dims) {
@@ -68,6 +69,7 @@ function modelInstance(article, series, dims) {
   const maxH = Math.max(sz.x, sz.z), want = dims && dims.d ? dims.d : dims && dims.h ? null : null;
   let sc = want && maxH ? want / maxH : sz.y > 20 || maxH > 20 ? 0.001 : sz.y > 3 || maxH > 3 ? 0.01 : 1;
   if (!want && dims && dims.h && sz.y) sc = dims.h / sz.y;
+  if (tpl.userData && tpl.userData.maytoni) sc = 1;   // модель из медиабанка уже в метрах (scripts/model_optimize.mjs)
   o.scale.setScalar(sc);
   const b2 = new THREE.Box3().setFromObject(o), c = b2.getCenter(new THREE.Vector3());
   const g = new THREE.Group(); o.position.set(-c.x, -b2.max.y, -c.z); g.add(o);   // начало координат — верх по центру
