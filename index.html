@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611301841">
+<link rel="stylesheet" href="css/app.css?v=202611302036">
+<script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
+<style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
+html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
+html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest button{font-size:12px}</style>
 </head>
 <body>
 <header class="top">
@@ -41,25 +45,26 @@
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611301841"></script>
-<script src="js/agent-def.js?v=202611301841"></script>
-<script src="js/eng-kb.js?v=202611301841"></script>
-<script src="js/engine.js?v=202611301841"></script>
-<script src="js/kits.js?v=202611301841"></script>
-<script src="js/devices-lib.js?v=202611301841"></script>
-<script src="js/scheme.js?v=202611301841"></script>
-<script src="js/help.js?v=202611301841"></script>
-<script src="js/help-content.js?v=202611301841"></script>
-<script src="js/ui.js?v=202611301841"></script>
-<script src="js/docs.js?v=202611301841"></script>
-<script type="module" src="js/viz3d.js?v=202611301841"></script>
+<script src="js/config.js?v=202611302036"></script>
+<script src="js/agent-def.js?v=202611302036"></script>
+<script src="js/eng-kb.js?v=202611302036"></script>
+<script src="js/engine.js?v=202611302036"></script>
+<script src="js/kits.js?v=202611302036"></script>
+<script src="js/devices-lib.js?v=202611302036"></script>
+<script src="js/scheme.js?v=202611302036"></script>
+<script src="js/help.js?v=202611302036"></script>
+<script src="js/help-content.js?v=202611302036"></script>
+<script src="js/ui.js?v=202611302036"></script>
+<script src="js/docs.js?v=202611302036"></script>
+<script type="module" src="js/viz3d.js?v=202611302036"></script>
 <script>
 (async function () {
   'use strict';
   const { $, esc, kp } = MTUI;
   const CFG = window.MAYTONI_CONFIG || {};
   const API = (CFG.workerUrl || (/github\.io$/.test(location.hostname) || location.protocol === 'file:' ? '' : '/api')).replace(/\/+$/, '');
-  const HKEY = 'maytoni_chat_v1';
+  const EMBED = document.documentElement.classList.contains('embed'), PW = EMBED ? window.parent : null;
+  const HKEY = EMBED ? 'maytoni_chat_tools_v1' : 'maytoni_chat_v1';
   let history = [], log = [], atts = [], busy = false;
 
   /* ---------- Markdown (минимальный) ---------- */
@@ -101,6 +106,14 @@
     } catch (e) { }
   }
   function welcome() {
+    if (EMBED) {
+      $('#inp').placeholder = 'Спросите про эту вкладку или попросите поправить подбор…';
+      add('a', md('Я **Барсик** — помогаю на странице «Инструменты»: вижу открытую вкладку, могу дописать или поправить КП и подбор («добавь в спальню золотую классическую люстру»), покажу, куда нажать, и объясню, что делает инструмент.'), false);
+      const s = document.createElement('div'); s.className = 'suggest';
+      ['Что делает эта вкладка и что мне ввести?', 'Добавь в спальню декоративную люстру, золото, классика', 'Проверь, что получилось', 'Покажи, куда нажать дальше'].forEach(t => {
+        const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('#inp').value = t; $('#inp').focus(); }; s.appendChild(b); });
+      $('#msgs').appendChild(s); return;
+    }
     add('a', md(`Здравствуйте! Я ассистент-комплектатор **Maytoni**. Подберу освещение по плану или размерам, посчитаю освещённость, найду аналоги, нарисую схему подключения и соберу КП — его можно скачать в xlsx или «Открыть в Инструментах» и доработать там. Вижу и то, что вы собрали в Инструментах, — могу проверить итоговое КП.\n\nОпишите объект или прикрепите план / готовое КП.`), false);
     const s = document.createElement('div'); s.className = 'suggest';
     ['Подобрать свет в гостиную 5,2×4,5 м, потолок ГКЛ 2,75 м, белые встраиваемые', 'Проверить моё КП по освещённости (прикреплю xlsx и план)',
@@ -444,8 +457,91 @@
     kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty, note: r.note })), i.title); syncProject(); return TOOLS.kp_get(); },
     kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty, note: r.note }))); syncProject(); return TOOLS.kp_get(); },
   };
+  /* ---------- Окошко на странице «Инструменты»: доступ к странице-родителю (тот же сайт) ---------- */
+  function pageCtx() {
+    try { const t = (PW.location.hash || '#cat').slice(1), H = PW.HELP && PW.HELP.tabs[t];
+      return `[Контекст: ты открыт окошком на странице «Инструменты», сейчас вкладка «${H ? H.title : t}» (${t}). Про страницу — сначала tools_page; правки — tools_edit; показать, куда нажать — tools_point.]`; } catch (e) { return ''; }
+  }
+  const NOTOOLS = { error: 'Этот инструмент работает, только когда ассистент открыт окошком на странице «Инструменты». Предложи открыть «Инструменты» и нажать «Барсик» внизу справа.' };
+  const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const visible = el => !!(el && el.offsetParent !== null && el.getBoundingClientRect().width > 0);
+  function pFind(o) {
+    const D = PW.document; let el = null;
+    if (o.selector) try { el = D.querySelector(o.selector); } catch (e) { }
+    if (!el && o.text) { const q = String(o.text).toLowerCase().trim(); const cand = [...D.querySelectorAll('button,a,label,th,h3,h4,summary,.pill,option,[data-k],[data-s]')];
+      el = cand.find(x => visible(x) && x.textContent.trim().toLowerCase() === q) || cand.find(x => visible(x) && x.textContent.toLowerCase().includes(q)) || cand.find(x => x.textContent.toLowerCase().includes(q)); }
+    if (el && el.tagName === 'OPTION') el = el.closest('select');
+    if (el && el.type === 'file' && el.closest('label')) el = el.closest('label');
+    return el;
+  }
+  function pTabOf(el) { const s = el && el.closest('section[data-p]'); return s ? s.dataset.p : null; }
+  function pageState(part) {
+    const P = PW, t = (P.location.hash || '#cat').slice(1), H = P.HELP && P.HELP.tabs[t] || {}, sec = P.document.querySelector(`section[data-p="${t}"]`);
+    const out = { tab: t, tab_title: H.title || t, tabs: [...P.document.querySelectorAll('button[data-t]')].map(b => b.dataset.t + ': ' + b.textContent.trim().replace(/\s*\d+$/, '')).slice(0, 20) };
+    if (part !== 'state') Object.assign(out, { what: H.what, input: H.input, output: H.output, when: H.when, tips: (H.tips || []).map(([sel, h]) => ({ selector: sel, hint: plain(h).slice(0, 220) })),
+      controls: sec ? [...sec.querySelectorAll('button,select,input:not([type=hidden]),textarea,label.b')].filter(visible).slice(0, 70).map(e => ({ id: e.id || undefined, el: e.tagName.toLowerCase(), text: (e.textContent || e.placeholder || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 60), disabled: e.disabled || undefined })).filter(c => c.id || c.text) : [] });
+    if (P.WIZ && (t === 'wiz' || part === 'all')) out.wizard = P.WIZ.current();
+    if (P.CHKIMPORT && (t === 'chk' || part === 'all')) { const c = P.CHKIMPORT.current; out.check = { imported: c ? { title: c.title, format: c.format, kind: c.kind, rows: c.rows.length, not_maytoni: c.rows.filter(r => !r.a).map(r => r.code).slice(0, 20) } : null, rules: (P.MTUI.TS.rules || []).slice(0, 40) }; }
+    const kpr = P.MTUI.kp.get(); out.kp = { title: kpr.title, rows: kpr.rows.length, total_rub: P.MT.priceKP(kpr.rows).total };
+    if (t === 'kp' || part === 'all') out.kp.list = kpr.rows.slice(0, 150);
+    if (P.PROJECT && P.PROJECT.data) out.working_variant = { variant: P.PROJECT.data.variant, rooms: P.PROJECT.data.rooms.map(r => r.name), rows: P.PROJECT.data.rows.length };
+    if (sec && !['wiz', 'kp'].includes(t)) out.visible_text = sec.innerText.replace(/\n{2,}/g, '\n').slice(0, 4000);
+    return out;
+  }
+  function editTarget(target) {
+    const P = PW, t = (P.location.hash || '#cat').slice(1);
+    if (target === 'kp') return 'kp';
+    if (target === 'wizard' || (target !== 'project' && t === 'wiz' && P.WIZ && P.WIZ.current().variant)) return 'wizard';
+    if (P.PROJECT && P.PROJECT.data) return 'project';
+    if (P.WIZ && P.WIZ.current().variant) return 'wizard';
+    return 'kp';
+  }
+  function applyEdit(rows, i, P) {
+    const A = a => { const x = P.MT.get(a); return x ? x.a : null; }, sameRoom = (r, room) => !room || (r.room || '').toLowerCase() === String(room).toLowerCase();
+    const done = [], bad = [];
+    if (i.action === 'add') for (const r of i.rows || []) { const a = A(r.article); if (!a) { bad.push(r.article); continue; }
+      const ex = rows.find(x => x.a === a && sameRoom(x, r.room) && (x.group || '') === (r.group || x.group || ''));
+      if (ex && !r.separate) ex.qty += +r.qty || 1; else rows.push({ room: r.room || 'Весь объект', a, qty: +r.qty || 1, group: r.group || groupFor(P.MT.get(a)), note: r.note || 'добавлено ассистентом' }); done.push(a); }
+    else if (i.action === 'remove') { for (let k = rows.length - 1; k >= 0; k--) if (rows[k].a === (A(i.article) || i.article) && sameRoom(rows[k], i.room)) { done.push(rows[k].a); rows.splice(k, 1); } }
+    else if (i.action === 'set_qty') rows.forEach(r => { if (r.a === (A(i.article) || i.article) && sameRoom(r, i.room)) { r.qty = Math.max(1, +i.qty || 1); done.push(r.a); } });
+    else if (i.action === 'replace') { const to = A(i.to_article); if (!to) bad.push(i.to_article); else rows.forEach(r => { if (r.a === (A(i.article) || i.article) && sameRoom(r, i.room)) { r.a = to; r.note = ((r.note || '') + '; замена ассистентом').replace(/^; /, ''); done.push(to); } }); }
+    return { done, bad };
+  }
+  Object.assign(TOOLS, {
+    tools_page: i => { if (!EMBED) return NOTOOLS; try { return pageState(i.part || 'tab'); } catch (e) { return { error: e.message }; } },
+    tools_open: i => { if (!EMBED) return NOTOOLS; PW.showTab(i.tab); return pageState('tab'); },
+    tools_point: i => {
+      if (!EMBED) return NOTOOLS; const el = pFind(i); if (!el) return { error: 'элемент не найден', hint: 'возьми selector или text из tools_page.controls / tips' };
+      const tb = pTabOf(el); if (tb && tb !== (PW.location.hash || '').slice(1)) PW.showTab(tb);
+      if (!visible(el)) { const h = el.closest('[hidden]'); return { shown: false, tab: tb, element: el.textContent.trim().slice(0, 60), hidden_in: h ? (h.id || h.className || h.tagName) : 'скрыт', hint: 'Элемент сейчас не виден — появится позже (например, после загрузки файла или расчёта). Объясни шаги словами или покажи то, что видно сейчас (tools_page.controls).' }; }
+      setTimeout(() => PW.HELP.point(el, i.message ? esc(i.message).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') : ''), tb ? 120 : 0);
+      return { shown: true, element: (el.id ? '#' + el.id + ' ' : '') + el.textContent.trim().slice(0, 60), tab: tb };
+    },
+    tools_click: i => {
+      if (!EMBED) return NOTOOLS; const el = pFind(i); if (!el) return { error: 'элемент не найден' };
+      if (/очист|удал|сброс/i.test(el.textContent)) return { error: 'очистку и удаление нажимает сам пользователь — покажи кнопку через tools_point' };
+      const tb = pTabOf(el); if (tb && tb !== (PW.location.hash || '').slice(1)) PW.showTab(tb);
+      if (i.value != null && /INPUT|SELECT|TEXTAREA/.test(el.tagName)) { el.value = i.value; el.dispatchEvent(new PW.Event('input', { bubbles: true })); el.dispatchEvent(new PW.Event('change', { bubbles: true })); }
+      else el.click();
+      return new Promise(ok => setTimeout(() => ok({ clicked: el.textContent.trim().slice(0, 60) || el.id, state: pageState('state') }), 600));
+    },
+    tools_edit: i => {
+      if (!EMBED) return NOTOOLS; const P = PW, tg = editTarget(i.target); let res;
+      if (tg === 'wizard') P.WIZ.editRows(rows => { res = applyEdit(rows, i, P); });
+      else if (tg === 'project') { res = applyEdit(P.PROJECT.data.rows, i, P); P.PROJECT.sync(); }
+      else { const k = P.MTUI.kp.get(), rows = k.rows.map(r => Object.assign({}, r)); res = applyEdit(rows, i, P); P.MTUI.kp.set(rows, k.title); }
+      return Object.assign({ target: { wizard: 'вариант в «Подборе с нуля»', project: 'рабочий вариант (и КП)', kp: 'КП' }[tg], changed: res.done, not_found: res.bad.length ? res.bad : undefined }, pageState('state'));
+    },
+    tools_load_kp: i => {
+      if (!EMBED) return NOTOOLS; if (!PW.CHKIMPORT) return { error: 'вкладка «Проверка КП» не загружена' };
+      const rows = (i.rows || []).map(r => { const x = r.article && PW.MT.get(r.article); return { room: r.room || 'Без помещения', group: r.group || '', variant: +r.variant || 0, a: x ? x.a : null, code: r.article || r.code || '', text: r.text || (x ? x.n : ''), qty: +r.qty || 1 }; });
+      const share = rows.length ? rows.filter(r => r.a).length / rows.length : 0;
+      PW.CHKIMPORT.load({ rows, title: i.title || 'КП', format: 'ассистент', share, kind: i.kind || (share >= 0.5 ? 'maytoni' : 'foreign') });
+      return { loaded: rows.length, maytoni: rows.filter(r => r.a).length, opened: share >= 0.5 && i.kind !== 'foreign' ? 'Проверка КП' : 'Аналоги' };
+    },
+  });
   window.MT_TOOLS = TOOLS;   // для тестов
-  const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
+  const TOOL_LABEL = { tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
     draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах', send_to_tools: 'готовлю КП для Инструментов' };
 
@@ -478,7 +574,7 @@
   }
   /* ---------- Режим «артефакт Claude»: запросы идут через аккаунт Claude того, кто открыл страницу ---------- */
   let SAMPLE = null, SLIM = null, cturns = [];
-  const CKEY = 'maytoni_chat_claude_v1';
+  const CKEY = EMBED ? 'maytoni_chat_claude_tools_v1' : 'maytoni_chat_claude_v1';
   const claudeReady = (async () => {
     if (!(window.claude && window.claude.use)) return null;
     try { SAMPLE = await window.claude.use('sample'); if (SAMPLE) SLIM = await SAMPLE.limits().catch(() => null); } catch (e) { SAMPLE = null; }
@@ -514,7 +610,7 @@
     } catch (e) { add('a', esc(e.message)); busy = false; $('#send').disabled = false; return; }
     add('u', esc(text || '') + (atts.length ? `<div class="att">📎 ${atts.map(a => esc(a.name)).join(', ')}</div>` : ''));
     $('#inp').value = ''; const sentAtts = atts; atts = []; drawAtts();
-    cturns.push({ role: 'user', content: (parts.length ? parts.join('\n\n') + '\n\n' : '') + (text || 'Посмотри вложения.') });
+    cturns.push({ role: 'user', content: (parts.length ? parts.join('\n\n') + '\n\n' : '') + (text || 'Посмотри вложения.') + (EMBED ? '\n\n' + pageCtx() : '') });
     let turns = cturns.slice(); while (JSON.stringify(turns).length > 200000 && turns.length > 1) turns.shift();
     while (turns.length && turns[0].role !== 'user') turns.shift();
     let maxT = SLIM && SLIM.tools ? SLIM.tools.maxCount : 0;
@@ -548,6 +644,7 @@
     const content = [];
     try { for (const f of atts) content.push(...await toBlocks(f)); } catch (e) { add('a', esc(e.message)); busy = false; $('#send').disabled = false; return; }
     if (text) content.push({ type: 'text', text });
+    if (EMBED) content.push({ type: 'text', text: pageCtx() });
     add('u', esc(text || '') + (atts.length ? `<div class="att">📎 ${atts.map(a => esc(a.name)).join(', ')}</div>` : ''));
     $('#inp').value = ''; atts = []; drawAtts();
     const snap = history.length;

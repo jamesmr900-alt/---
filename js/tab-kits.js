@@ -30,7 +30,7 @@
       <label>Монтаж<select id="tMount">${opt(['накладной', 'подвесной', 'встраиваемый', 'натяжной'], 'накладной')}</select></label>
       <label title="Для систем 24/48 В: встраиваемый в шинопровод блок системы или выносной блок Maytoni нужного напряжения без протокола">Блоки питания (24/48 В)<select id="tPsu">${opt(['авто', 'встраиваемый', 'выносной'], 'авто')}</select></label>
       <label>Цвет<select id="tCol">${opt([['черн', 'черный'], ['бел', 'белый']], 'черн')}</select></label>
-      <label style="grid-column:span 2">Длины линий трека, м (через запятую)<input id="tRuns" value="3.6, 2.2"></label>
+      <label style="grid-column:span 2">Форма и длины, м <button type="button" class="b ghost sm" id="tShape">✎ нарисовать форму</button><input id="tRuns" value="3.6, 2.2" title="Прямые линии через запятую, или задайте форму кнопкой"></label>
       <label>Углы L / T / X<div class="row" style="gap:4px"><input id="tL" type="number" min="0" value="1" style="width:56px"><input id="tT" type="number" min="0" value="0" style="width:56px"><input id="tX" type="number" min="0" value="0" style="width:56px"></div></label>
       <label>Светильников (подбор)<input id="tN" type="number" min="0" value="8"></label>
       <label>Их мощность, Вт<input id="tW" type="number" value="20"></label>
@@ -66,9 +66,16 @@
   }
   $('#lGo').onclick = () => show($('#lOut'), KITS.lentaCalc({ segments: nums($('#lSegs').value).map(len => ({ len })), volt: +$('#lV').value, mode: $('#lMode').value, cct: +$('#lCct').value,
     wpm: +$('#lW').value || null, ip: +$('#lIp').value, profile: $('#lProf').value, profileColor: $('#lPCol').value, control: $('#lCtl').value, tier: $('#lTier').value, room: $('#lRoom').value }), $('#lRoom').value);
+  let tGeo = null;
+  $('#tShape').onclick = async () => {
+    const v = await TRACKSHAPE.open({ system: $('#tSys').value, value: tGeo && tGeo.v });
+    if (!v) return; const g = KITS.trackShape(v.shape, v.sides, v.count);
+    tGeo = { v, g, text: v.text }; $('#tRuns').value = v.text; $('#tL').value = g.L * v.count; $('#tT').value = g.T * v.count; $('#tX').value = g.X * v.count;
+  };
+  $('#tRuns').addEventListener('input', () => { tGeo = null; });
   $('#tGo').onclick = () => {
     const fixtures = $('#tFix').value.split(/\n/).map(l => l.match(/([A-Za-z0-9][\w.()\-\/]+)\s*[×x*]?\s*(\d+)?/)).filter(Boolean).map(m => ({ a: m[1], qty: +(m[2] || 1) })).filter(f => MT.get(f.a));
-    show($('#tOut'), KITS.trackCalc({ system: $('#tSys').value, mount: $('#tMount').value, psu: $('#tPsu').value, color: $('#tCol').value, runs: nums($('#tRuns').value), L: +$('#tL').value, T: +$('#tT').value, X: +$('#tX').value,
+    show($('#tOut'), KITS.trackCalc({ system: $('#tSys').value, mount: $('#tMount').value, psu: $('#tPsu').value, color: $('#tCol').value, ...(tGeo && $('#tRuns').value === tGeo.text ? { lines: tGeo.g.lines } : { runs: nums($('#tRuns').value), L: +$('#tL').value, T: +$('#tT').value, X: +$('#tX').value }),
       fixtures, auto: fixtures.length ? null : { count: +$('#tN').value, w: +$('#tW').value, cct: $('#tCct').value }, tier: $('#tTier').value, room: $('#tRoom').value }), $('#tRoom').value);
   };
   $('#daGo').onclick = () => show($('#daOut'), KITS.daliCalc({ devices: +$('#daDev').value, sensors: +$('#daSen').value, panels: +$('#daPan').value, master: $('#daMas').value }), '');

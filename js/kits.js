@@ -218,7 +218,7 @@
       return pickTier(byColor(c), 'бюджет');
     };
     let gkl = '';
-    let rails = parts.filter(x => MT.kind(x) === 'шинопровод' && x.l >= 500);
+    let rails = parts.filter(x => MT.kind(x) === 'шинопровод' && x.l >= 500 && !/кругл|полукруг|дуг|радиусн/i.test(nameOf(x)));
     if (o.mount !== 'натяжной') { const r0 = rails.filter(x => !/натяжн|ПВХ/i.test(nameOf(x))); if (r0.length) rails = r0; }
     const rm = rails.filter(mountOk); if (rm.length) rails = rm; else warn.push(`В системе нет шинопровода для монтажа «${o.mount}» — взят другой.`);
     if (wantIn) { const r2 = rails.filter(x => !/шпаклев/i.test(nameOf(x))); if (r2.length) rails = r2; }
@@ -231,7 +231,7 @@
     if (!sizes.length) return { error: 'В системе нет шинопроводов' };
     // отдельные линии (не соединённые между собой): lines: [{runs:[м], L, T, X, w}] — у каждой своё питание; без lines — одна линия из runs
     const lines = (o.lines && o.lines.length ? o.lines : [{ runs: o.runs, L: o.L, T: o.T, X: o.X }])
-      .map(l => ({ runs: (l.runs || (l.length ? [l.length] : [])).map(Number).filter(v => v > 0), L: +l.L || 0, T: +l.T || 0, X: +l.X || 0, w: +l.w || 0, name: l.name || '' })).filter(l => l.runs.length);
+      .map(l => ({ runs: (l.runs || (l.length ? [l.length] : [])).map(Number).filter(v => v > 0), L: +l.L || 0, T: +l.T || 0, X: +l.X || 0, w: +l.w || 0, name: l.name || '', circle: +l.circle || 0 })).filter(l => l.runs.length || l.circle);
     if (!lines.length) return { error: 'Укажите длины линий трека' };
     const runs = lines.flatMap(l => l.runs), nL = lines.reduce((t, l) => t + l.L, 0), nT = lines.reduce((t, l) => t + l.T, 0), nX = lines.reduce((t, l) => t + l.X, 0);
     const used = {}; let joins = 0, cut = [];
@@ -244,13 +244,24 @@
         if (s > rem + TOL) cut.push(`${s} м → отрезать до ${rem.toFixed(2)} м`); used[s] = (used[s] || 0) + 1; rem -= s; n++; }
       joins += Math.max(0, n - 1); });
     Object.entries(used).forEach(([s, n]) => rows.push(row(lens[s], n, `${s} м`, 'Шинопровод')));
-    const total = runs.reduce((a, b) => a + b, 0);
-    lines.forEach(l => { l.len = l.runs.reduce((a, b) => a + b, 0); });
+    // круглые шинопроводы (диаметр, мм) — ближайший по диаметру из системы, в цвет
+    const circRails = parts.filter(x => MT.kind(x) === 'шинопровод' && /кругл|полукруг|радиусн[а-я]* шинопровод|дуг/i.test(nameOf(x)) && !/набор|основани/i.test(nameOf(x)));
+    lines.filter(l => l.circle).forEach(l => {
+      let c = circRails.filter(x => colorOk(x, col)); if (!c.length) c = circRails;
+      const dmOf = x => x.dm || +((nameOf(x).match(/(\d{3,4})\s*мм/) || [])[1] || 0);
+      const best = c.slice().sort((a, b) => Math.abs(dmOf(a) - l.circle) - Math.abs(dmOf(b) - l.circle) || a.p - b.p)[0];
+      if (!best) { warn.push(`Круглого шинопровода в системе нет — круг Ø${l.circle} мм не собрать.`); l.len = 0; return; }
+      if (Math.abs(dmOf(best) - l.circle) > 50) warn.push(`Круг Ø${l.circle} мм: ближайший шинопровод Ø${dmOf(best)} мм.`);
+      l.len = +(Math.PI * dmOf(best) / 1000).toFixed(2); l.circleItem = best;
+      rows.push(row(best, 1, `круг Ø${dmOf(best)} мм`, 'Шинопровод'));
+    });
+    const total = runs.reduce((a, b) => a + b, 0) + lines.reduce((t, l) => t + (l.circle ? l.len || 0 : 0), 0);
+    lines.forEach(l => { if (!l.circle) l.len = l.runs.reduce((a, b) => a + b, 0); });
     // заглушки: если в комплекте шинопровода уже есть заглушки (поле «Комплектующие» прайса) — отдельно не нужны
     const capsIncluded = Object.keys(used).some(sz => /заглушк/i.test(lens[sz].acc || '')), feedIncluded = Object.keys(used).every(sz => /ввод/i.test(lens[sz].acc || ''));
     const add = (x, n, note, missMsg) => { if (!n) return; if (x) { const pk = packOf(x); rows.push(row(x, Math.ceil(n / pk), pk > 1 ? `${note}: нужно ${n} шт, в упаковке ${pk}` : note, 'Комплектующие')); } else warn.push(missMsg); };
     add(pick(/коннектор\s+прямой|прямой\s+коннектор|соединитель\s+прямой/i, /питани/i), joins, 'стыки шинопровода', 'Прямой коннектор в системе не найден.');
-    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн|(?:45|135)\s*°|радиус|профил|вертикал/i), nL, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
+    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн|(?:45|135)\s*°|радиус|профил|вертикал/i) || pick(/радиусн[а-я]*\s+коннектор/i, /питани/i), nL, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
     add(pick(/[тt]-образн/i, /питани/i), nT, 'Т-соединения', 'T-коннектор в системе не найден.');
     // Exility, Exility X, Levity, Basity: механический коннектор не передаёт питание — к каждому нужен коннектор питания того же вида.
     // Unity, Trinity, Axity: коннектор сразу и механический, и питания (2 в 1) — ничего не добавляем.
@@ -336,13 +347,30 @@
 
 
   /** Форма трека → линии и углы. shape: 'линия'|'Г'|'П'|'квадрат'; sides: [a, b, c] м */
-  function trackShape(shape, sides) {
+  /** Форма трека → {runs, L, T, X, circle, lines}. sides — длины сторон в м (для круга — диаметр, мм или м); count — сколько таких отдельных линий. */
+  function trackShape(shape, sides, count = 1) {
     const s = (sides || []).map(Number).filter(v => v > 0);
     if (!s.length) return null;
-    if (shape === 'Г') return { runs: [s[0], s[1] || s[0]], L: 1 };
-    if (shape === 'П') return { runs: [s[0], s[1] || s[0], s[2] || s[0]], L: 2 };
-    if (shape === 'квадрат') { const a = s[0], b = s[1] || s[0]; return { runs: [a, b, a, b], L: 4 }; }
-    return { runs: [s[0]], L: 0 };
+    const a = s[0], b = s[1] || s[0], c = s[2] || s[0], d = s[3] || s[1] || s[0];
+    let g;
+    if (shape === 'Г') g = { runs: [a, b], L: 1 };
+    else if (shape === 'П') g = { runs: [a, b, c], L: 2 };
+    else if (shape === 'квадрат' || shape === 'прямоугольник') g = { runs: [a, b, a, b], L: 4 };
+    else if (shape === 'Т') g = { runs: [a, b, c], T: 1 };            // перекладина из двух частей + ножка
+    else if (shape === 'крест') g = { runs: [a, b, c, d], X: 1 };      // 4 луча от X-коннектора
+    else if (shape === 'круг') g = { runs: [], circle: a > 20 ? a : a * 1000 };   // диаметр, мм
+    else g = { runs: [a] };
+    g = Object.assign({ L: 0, T: 0, X: 0 }, g);
+    g.lines = Array.from({ length: Math.max(1, +count || 1) }, () => ({ runs: g.runs.slice(), L: g.L, T: g.T, X: g.X, circle: g.circle }));
+    return g;
+  }
+  /** Что умеет система: углы, Т, крест, круглые шинопроводы (диаметры, мм). */
+  function trackCaps(system) {
+    const P = systemParts(system).filter(x => MT.inPrice(x)), n = x => nameOf(x);
+    const has = re => P.some(x => re.test(n(x)) && !/питани/i.test(n(x)));
+    const circles = [...new Set(P.filter(x => MT.kind(x) === 'шинопровод' && /кругл|полукруг|радиусн[а-я]* шинопровод|дуг/i.test(n(x))).map(x => x.dm || +((n(x).match(/(\d{3,4})\s*мм/) || [])[1] || 0)).filter(Boolean))].sort((a, b) => a - b);
+    const L = has(/углов[а-я]*\s+коннектор|коннектор\s+углов|l-образн|угол-соединитель|угловой\s+соединитель/i), Rc = has(/радиусн[а-я]*\s+коннектор/i);
+    return { L: L || Rc, radiusCorner: !L && Rc, T: has(/[тt]-образн/i), X: has(/[хx]-образн|крестов/i), circles };
   }
   /** Светильник выбранной системы: цвет, цветовая температура, протокол управления, уровень цены. */
   function trackFixture(system, col, cct, protocol, tier, pref = {}) {
@@ -507,14 +535,14 @@
     const shape = room.trackShape && room.trackShape !== 'нет' ? room.trackShape : (+room.track > 0 ? 'линия' : null);
     if (shape) {
       const sides = String(room.trackSides || room.track || '').split(/[,;\s]+/).map(v => parseFloat(v.replace(',', '.'))).filter(v => v > 0);
-      const geo = trackShape(shape, sides);
+      const geo = trackShape(shape, sides, +room.trackCount || 1);
       if (!geo) notes.push('трек: укажите длины сторон');
       else {
         const tm = room.trackMount && room.trackMount !== 'авто' ? room.trackMount : (room.ceiling === 'ГКЛ' ? 'встраиваемый' : room.ceiling === 'натяжной' ? 'натяжной' : 'накладной');
         const sys = glob.trackSystem || trackSystems().find(x => /EXILITY$/.test(x)) || trackSystems()[0];
         const tcol = col === 'черный' ? 'черн' : col === 'белый' ? 'бел' : col;
         const tf = trackFixture(sys, tcol, cct, glob.control, tier);
-        const total = geo.runs.reduce((x, y) => x + y, 0);
+        const total = geo.lines.reduce((t, l) => t + (l.circle ? Math.PI * l.circle / 1000 : l.runs.reduce((x, y) => x + y, 0)), 0);
         let fixtures = [], nT = 0;
         if (tf) {
           const ph = MT.photometryFor(tf.a), F = ledFlux(tf), curve = ph ? ph.curve : MT.beamCurve(tf.ang || 36);
@@ -522,7 +550,7 @@
           nT = +room.nTrack > 0 ? Math.round(+room.nTrack) : Math.min(nMax, Math.max(nMinT, e.N)); Eextra += e.En(nT); fixtures = [{ a: tf.a, qty: nT }];
           extraNote.push(`трек ${nT} × ${tf.a}${+room.nTrack > 0 ? ' (вручную)' : ''} ≈ ${Math.round(e.En(nT))} лк`);
         } else notes.push(`трек: в системе «${sys}» нет светильника цвета «${col}»${glob.control && glob.control !== 'none' ? ' с управлением ' + glob.control : ''}`);
-        const tr = trackCalc({ system: sys, mount: tm, color: tcol, runs: geo.runs, L: geo.L, fixtures, tier, protocol: glob.control, psu: glob.trackPsu, wet: bath, room: name });
+        const tr = trackCalc({ system: sys, mount: tm, color: tcol, lines: geo.lines, fixtures, tier, protocol: glob.control, psu: glob.trackPsu, wet: bath, room: name });
         if (tr.rows) tr.rows.forEach(r => rows.push({ a: r.a, qty: r.qty, note: r.note + (r.group === 'Светильники' ? ' — по освещённости' : ''), group: `Трек (${shape}, ${tm})` })); else notes.push(tr.error);
         (tr.warn || []).filter(w => !/Проверьте по каталогу|из другой системы/.test(w)).forEach(w => notes.push('трек: ' + w));
       }
@@ -630,6 +658,6 @@
     return out;
   }
 
-  const KITS = { stripPitch, profileFit, variantIn, lampFor, decorFor, trackShape, trackFixture, STRIP_USE, pickTier, lentaCalc, trackSystems, trackCalc, daliCalc, kpRuleCheck, kpCompare, roomKit, wizard, explication, VARIANTS };
+  const KITS = { trackCaps, stripPitch, profileFit, variantIn, lampFor, decorFor, trackShape, trackFixture, STRIP_USE, pickTier, lentaCalc, trackSystems, trackCalc, daliCalc, kpRuleCheck, kpCompare, roomKit, wizard, explication, VARIANTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = KITS; else root.KITS = KITS;
 })(typeof window !== 'undefined' ? window : globalThis);

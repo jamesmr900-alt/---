@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Инструменты комплектатора</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611301841">
+<link rel="stylesheet" href="css/app.css?v=202611302036">
 </head>
 <body>
 <header class="top">
@@ -168,19 +168,21 @@
 </main>
 <footer>Цены — РРЦ 2026 из прайс-листов Maytoni. Расчёт оценочный (метод коэффициента использования, СП 52.13330.2016), не заменяет светотехнический проект.</footer>
 
-<script>window.ASSET_V = '202611301841';</script>
+<script>window.ASSET_V = '202611302036';</script>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/engine.js?v=202611301841"></script>
-<script src="js/help.js?v=202611301841"></script>
-<script src="js/help-content.js?v=202611301841"></script>
-<script src="js/ui.js?v=202611301841"></script>
-<script src="js/kits.js?v=202611301841"></script>
-<script src="js/project.js?v=202611301841"></script>
+<script src="js/engine.js?v=202611302036"></script>
+<script src="js/help.js?v=202611302036"></script>
+<script src="js/help-content.js?v=202611302036"></script>
+<script src="js/ui.js?v=202611302036"></script>
+<script src="js/kits.js?v=202611302036"></script>
+<script src="js/track-shape.js?v=202611302036"></script>
+<script src="js/kp-import.js?v=202611302036"></script>
+<script src="js/project.js?v=202611302036"></script>
 <script src="js/control/pricedata.js"></script>
 <script src="js/control/catalog.js"></script>
 <script src="js/control/engine.js"></script>
-<script src="js/docs.js?v=202611301841"></script>
-<script type="module" src="js/viz3d.js?v=202611301841"></script>
+<script src="js/docs.js?v=202611302036"></script>
+<script type="module" src="js/viz3d.js?v=202611302036"></script>
 <script>
 (async function () {
   const { $, esc, rub, kp } = MTUI;
@@ -332,9 +334,9 @@
   let listRes = [];
   $('#aListGo').onclick = () => {
     const lines = $('#aList').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 300);
-    listRes = lines.map(l => ({ line: l, r: MT.analogsBySpec(l, 4), pick: 0 }));
+    listRes = lines.map(l => { const m = l.match(/^(.*?\d+(?:[.,]\d+)?\s*шт)\s*\|\s*(.+)$/); return { line: l, room: m ? m[2].trim() : '', r: MT.analogsBySpec(m ? m[1] : l, 4), pick: 0 }; });
     const box = $('#aListOut'); box.hidden = false;
-    let h = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Подбор по списку: ${listRes.length} поз.</h3><button class="b" id="aAll">Выбранные → в КП</button></div><div class="scroll" style="max-height:none"><table class="t"><tr><th>Исходная позиция</th><th>Распознано</th><th>Варианты Maytoni (выберите)</th><th class="num">Кол-во</th></tr>`;
+    let h = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Подбор по списку: ${listRes.length} поз.</h3><span class="row" style="gap:6px"><button class="b" id="aAll">Выбранные → в КП</button><button class="b ghost" id="aChk" title="Собрать КП из выбранных вариантов и проверить по правилам">→ Проверка КП</button><button class="b ghost" id="aWork" title="Собрать КП из выбранных и открыть в «Подборе с нуля» как рабочий вариант">→ Рабочий вариант</button></span></div><div class="scroll" style="max-height:none"><table class="t"><tr><th>Исходная позиция</th><th>Распознано</th><th>Варианты Maytoni (выберите)</th><th class="num">Кол-во</th></tr>`;
     listRes.forEach((x, i) => {
       const sp = x.r.spec, chips = sp.article ? `<span class="pill new">артикул ${esc(sp.article)}</span>` : !x.r.kind ? '<span class="pill bad">тип не определён</span>' : `<span class="pill">тип: ${esc(x.r.kind)}</span> ` +
         Object.keys(SPEC_LABEL).filter(k => k !== 'qty' && k !== 'kind' && sp[k] != null).map(k => `<span class="pill">${SPEC_LABEL[k]}: ${esc(sp[k])}</span>`).join(' ') || '<span class="pill bad">нет параметров</span>';
@@ -344,6 +346,9 @@
     });
     box.innerHTML = h + '</table></div>';
     box.querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { listRes[+r.name.slice(2)].pick = +r.value; });
+    const picked = () => { const rows = []; listRes.forEach((x, i) => { const o = x.r.list[x.pick]; const q = +box.querySelector(`[data-q="${i}"]`).value; if (o && q > 0) rows.push({ a: o.item.a, qty: q, room: x.room || (x.line.match(/шт \| (.+)$/) || [])[1] || '', note: 'аналог: ' + x.line.replace(/\s*\|[^|]*$/, '').slice(0, 90) }); }); return rows; };
+    $('#aChk').onclick = () => { const rows = picked(); if (window.CHKIMPORT) CHKIMPORT.load({ rows: rows.map(r => Object.assign({ code: r.a, text: '', group: 'Аналоги' }, r)), title: 'Аналоги — ' + ($('#aMsg').dataset.src || 'список'), kind: 'maytoni', format: 'аналоги', fromAnalogs: true }); };
+    $('#aWork').onclick = () => { const rows = picked(); if (window.CHKIMPORT) CHKIMPORT.toWork(rows, 'Аналоги — ' + ($('#aMsg').dataset.src || 'список')); };
     $('#aAll').onclick = () => { const rows = []; listRes.forEach((x, i) => { const o = x.r.list[x.pick]; const q = +box.querySelector(`[data-q="${i}"]`).value; if (o && q > 0) rows.push({ a: o.item.a, qty: q, room: (x.line.match(/шт \| (.+)$/) || [])[1] || '' }); });
       kp.add(rows); $('#aAll').textContent = `Добавлено: ${rows.length}`; };
   };
@@ -433,7 +438,7 @@
   $('#dLoad').onchange = async e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; try { await MTDOC.loadProject(f); dmsg('Проект открыт: ' + f.name); } catch (er) { dmsg('Ошибка: ' + er.message); } };
 
   /* ---- вкладки, которым нужен каталог ---- */
-  for (const src of ['js/tab-wizard.js', 'js/tab-kits.js', 'js/tab-check.js', 'js/planner.js', 'js/tab-control.js', 'js/tab-voltum.js', 'js/tab-kpm.js', 'js/symbols.js', 'js/dwg.js', 'js/tab-drawing.js', 'js/tools-state.js'])
+  for (const src of ['js/tab-wizard.js', 'js/tab-kits.js', 'js/tab-check.js', 'js/planner.js', 'js/tab-control.js', 'js/tab-voltum.js', 'js/tab-kpm.js', 'js/symbols.js', 'js/dwg.js', 'js/tab-drawing.js', 'js/tools-state.js', 'js/barsik-dock.js'])
     await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src + (window.ASSET_V ? '?v=' + window.ASSET_V : ''); sc.onload = ok; sc.onerror = ok; document.body.appendChild(sc); });
   if (window.PROJECT) { PROJECT.restore(); const d = PROJECT.data; if (d && window.PLANNER) d.rooms.forEach(r => PLANNER.syncRoom(r, PROJECT.rowsOf(r.name))); }
   if (/from=ai/.test(location.search)) setTimeout(() => MTUI.toast('КП ассистента открыто во вкладке «Подбор с нуля» — проверьте и сделайте рабочим вариантом'), 600);

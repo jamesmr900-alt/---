@@ -28,11 +28,17 @@
   let res = null, cur = 'средний', glob = {};
   const sel = (k, i, v, opts) => `<select data-r="${i}" data-k="${k}">${opts.map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
   function draw() {
-    let h = '<tr><th>Помещение</th><th>Длина, м</th><th>Ширина, м</th><th>или S, м²</th><th>H, м</th><th>Потолок</th><th>Тип общего света</th><th title="ГКЛ — под шпаклёвку (TRS); натяжной — Neo, Intro, Intro 2.0">Безрамоч&shy;ные</th><th>Модель (артикул)</th><th title="Пусто — авто (по освещённости). Число — столько светильников общего света поставить">Общий свет, шт</th><th>Корпуса</th><th>Стол, м</th><th>Остров, м</th><th>Лента: назначение</th><th>Лента, м</th><th>Трек: форма</th><th title="Длины сторон через запятую: линия — 3; Г — 3, 2; П — 3, 2, 3; квадрат — 3, 3">Стороны трека, м</th><th>Монтаж трека</th><th title="Пусто — авто (по освещённости). Число — столько трековых светильников">Трек: светильников, шт</th><th>Бра, шт</th><th></th></tr>';
+    let h = '<tr><th>Помещение</th><th>Длина, м</th><th>Ширина, м</th><th>или S, м²</th><th>H, м</th><th>Потолок</th><th>Тип общего света</th><th title="ГКЛ — под шпаклёвку (TRS); натяжной — Neo, Intro, Intro 2.0">Безрамоч&shy;ные</th><th>Модель (артикул)</th><th title="Пусто — авто (по освещённости). Число — столько светильников общего света поставить">Общий свет, шт</th><th>Корпуса</th><th>Стол, м</th><th>Остров, м</th><th>Лента: назначение</th><th>Лента, м</th><th colspan="2" title="Нажмите — откроется окно с рисунком формы и полями длин сторон">Трек: форма и стороны</th><th>Монтаж трека</th><th title="Пусто — авто (по освещённости). Число — столько трековых светильников">Трек: светильников, шт</th><th>Бра, шт</th><th></th></tr>';
     rooms.forEach((r, i) => { const inp = (k, w) => `<td><input data-r="${i}" data-k="${k}" value="${esc(r[k])}" style="width:${w}px"></td>`;
-      h += `<tr>${inp('name', 150)}${inp('L', 56)}${inp('W', 56)}${inp('S', 56)}${inp('H', 50)}<td>${sel('ceiling', i, r.ceiling, ['ГКЛ', 'натяжной', 'бетон'])}</td><td>${sel('mount', i, r.mount, ['авто', 'встраиваемый', 'накладной'])}</td><td style="text-align:center"><input type="checkbox" data-r="${i}" data-k="frameless" ${r.frameless ? 'checked' : ''} style="width:auto"></td><td><input data-r="${i}" data-k="model" value="${esc(r.model)}" placeholder="подобрать" list="wModels" style="width:130px"></td><td><input data-r="${i}" data-k="nGeneral" value="${esc(r.nGeneral || '')}" placeholder="авто" style="width:50px"></td><td>${sel('color', i, r.color, ['белый', 'черный', 'серый'])}</td>${inp('table', 50)}${inp('island', 50)}<td><select data-r="${i}" data-k="stripUse">${Object.entries(KITS.STRIP_USE).map(([k, v]) => `<option value="${k}"${k === r.stripUse ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td>${inp('strip', 50)}<td>${sel('trackShape', i, r.trackShape, ['нет', 'линия', 'Г', 'П', 'квадрат'])}</td><td><input data-r="${i}" data-k="trackSides" value="${esc(r.trackSides)}" placeholder="3, 2" style="width:70px"></td><td>${sel('trackMount', i, r.trackMount, ['авто', 'встраиваемый', 'натяжной', 'накладной', 'подвесной'])}</td><td><input data-r="${i}" data-k="nTrack" value="${esc(r.nTrack || '')}" placeholder="авто" style="width:50px"></td>${inp('bra', 44)}<td><button class="b ghost sm" data-del="${i}">✕</button></td></tr>`; });
+      h += `<tr>${inp('name', 150)}${inp('L', 56)}${inp('W', 56)}${inp('S', 56)}${inp('H', 50)}<td>${sel('ceiling', i, r.ceiling, ['ГКЛ', 'натяжной', 'бетон'])}</td><td>${sel('mount', i, r.mount, ['авто', 'встраиваемый', 'накладной'])}</td><td style="text-align:center"><input type="checkbox" data-r="${i}" data-k="frameless" ${r.frameless ? 'checked' : ''} style="width:auto"></td><td><input data-r="${i}" data-k="model" value="${esc(r.model)}" placeholder="подобрать" list="wModels" style="width:130px"></td><td><input data-r="${i}" data-k="nGeneral" value="${esc(r.nGeneral || '')}" placeholder="авто" style="width:50px"></td><td>${sel('color', i, r.color, ['белый', 'черный', 'серый'])}</td>${inp('table', 50)}${inp('island', 50)}<td><select data-r="${i}" data-k="stripUse">${Object.entries(KITS.STRIP_USE).map(([k, v]) => `<option value="${k}"${k === r.stripUse ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td>${inp('strip', 50)}<td colspan="2"><button type="button" class="b ghost sm wtsh" data-ts="${i}" title="Нарисовать форму трека и длины сторон" style="white-space:nowrap">${r.trackShape && r.trackShape !== 'нет' ? esc(TRACKSHAPE.label({ shape: r.trackShape, sides: String(r.trackSides || '').split(/[,;\s]+/).filter(Boolean), count: +r.trackCount || 1 })) : '＋ форма трека'}</button>${r.trackShape && r.trackShape !== 'нет' ? `<button type="button" class="b ghost sm wtx" data-tx="${i}" title="Убрать трек">×</button>` : ''}</td><td>${sel('trackMount', i, r.trackMount, ['авто', 'встраиваемый', 'натяжной', 'накладной', 'подвесной'])}</td><td><input data-r="${i}" data-k="nTrack" value="${esc(r.nTrack || '')}" placeholder="авто" style="width:50px"></td>${inp('bra', 44)}<td><button class="b ghost sm" data-del="${i}">✕</button></td></tr>`; });
     $('#wTab').innerHTML = h;
     $('#wTab').querySelectorAll('[data-r]').forEach(x => x.onchange = () => { rooms[+x.dataset.r][x.dataset.k] = x.type === 'checkbox' ? x.checked : x.value; });
+    $('#wTab').querySelectorAll('[data-ts]').forEach(b => b.onclick = async () => {
+      const r = rooms[+b.dataset.ts];
+      const v = await TRACKSHAPE.open({ system: $('#wSys').value, value: { shape: r.trackShape, sides: String(r.trackSides || '').split(/[,;\s]+/).filter(Boolean), count: +r.trackCount || 1 } });
+      if (!v) return; r.trackShape = v.shape; r.trackSides = v.sides.join(', '); r.trackCount = v.count; draw();
+    });
+    $('#wTab').querySelectorAll('[data-tx]').forEach(b => b.onclick = () => { const r = rooms[+b.dataset.tx]; r.trackShape = 'нет'; r.trackSides = ''; r.trackCount = 1; draw(); });
     $('#wTab').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { rooms.splice(+b.dataset.del, 1); draw(); });
   }
   $('#wAdd').onclick = () => { rooms.push(ROOM()); draw(); };
@@ -50,7 +56,7 @@
   };
   const num = v => parseFloat(String(v).replace(',', '.')) || 0;
   $('#wGo').onclick = () => {
-    const rr = rooms.filter(r => r.name).map(r => ({ name: r.name, L: num(r.L), W: num(r.W), S: num(r.S), H: num(r.H) || 2.75, ceiling: r.ceiling, mount: r.mount, frameless: !!r.frameless, model: (r.model || '').trim(), color: r.color, table: num(r.table), island: num(r.island), stripUse: r.stripUse, strip: num(r.strip), trackShape: r.trackShape, trackSides: r.trackSides, trackMount: r.trackMount, nGeneral: num(r.nGeneral), nTrack: num(r.nTrack), bra: num(r.bra), accentColor: $('#wAcc').value || null }));
+    const rr = rooms.filter(r => r.name).map(r => ({ name: r.name, L: num(r.L), W: num(r.W), S: num(r.S), H: num(r.H) || 2.75, ceiling: r.ceiling, mount: r.mount, frameless: !!r.frameless, model: (r.model || '').trim(), color: r.color, table: num(r.table), island: num(r.island), stripUse: r.stripUse, strip: num(r.strip), trackShape: r.trackShape, trackSides: r.trackSides, trackCount: +r.trackCount || 1, trackMount: r.trackMount, nGeneral: num(r.nGeneral), nTrack: num(r.nTrack), bra: num(r.bra), accentColor: $('#wAcc').value || null }));
     if (!rr.length) { $('#wOut').innerHTML = '<div class="card mute">Добавьте помещения.</div>'; return; }
     glob = { cct: +$('#wCct').value, control: $('#wCtl').value, trackSystem: $('#wSys').value, trackPsu: $('#wPsu').value };
     res = KITS.wizard(rr, glob);
@@ -108,13 +114,24 @@
     draw();
     const rr = rooms.map(r => ({ name: r.name, L: num(r.L), W: num(r.W), S: num(r.S), H: num(r.H) || 2.75, ceiling: r.ceiling, mount: r.mount, color: r.color, trackLines: r.trackLines, stripLines: r.stripLines }));
     const rows = d.rows.map(r => { const x = MT.get(r.a); return { room: r.room || 'Весь объект', a: r.a, qty: +r.qty || 1, n: x ? x.n : r.a, p: x ? x.p : 0, note: r.note || '', group: r.group || '' }; });
-    const key = 'от ассистента';
-    res = Object.assign({ [key]: { rows, notes: d.notes || [], calcs: [], total: MT.priceKP(rows).total, ai: `КП ассистента «${d.title || 'КП'}» (${d.at ? new Date(d.at).toLocaleString('ru-RU') : ''}): ${rows.length} поз. Проверьте и нажмите «Сделать рабочим вариантом» — КП попадёт в светорасчёт, план и 3D. Кнопка «Подобрать 3 варианта» пересчитает те же помещения алгоритмом сайта.` } }, res && !res[key] ? res : {});
+    const key = d.key || 'от ассистента';
+    res = Object.assign({ [key]: { rows, notes: d.notes || [], calcs: [], total: MT.priceKP(rows).total, ai: `${d.key ? 'КП из файла' : 'КП ассистента'} «${d.title || 'КП'}» (${d.at ? new Date(d.at).toLocaleString('ru-RU') : ''}): ${rows.length} поз. Проверьте и нажмите «Сделать рабочим вариантом» — КП попадёт в светорасчёт, план и 3D. Кнопка «Подобрать 3 варианта» пересчитает те же помещения алгоритмом сайта.` } }, res && !res[key] ? res : {});
     cur = key; glob = { cct: +$('#wCct').value, control: $('#wCtl').value, trackSystem: $('#wSys').value, trackPsu: $('#wPsu').value };
     MTUI.TS.wizard = { rooms: rr, res };
     render(); return true;
   }
-  window.WIZ = { setRooms(r) { rooms = (r || []).map(x => Object.assign(ROOM(), x)); draw(); }, importAI };
+  /** Для ассистента: текущий вариант и правка его строк (если он рабочий — правка уходит и в рабочий вариант/КП). */
+  function current() { const v = res && res[cur]; return { variant: cur || null, variants: res ? Object.keys(res) : [], rooms: rooms.filter(r => r.name).map(r => ({ name: r.name, L: r.L, W: r.W, S: r.S, H: r.H, ceiling: r.ceiling, color: r.color, track: r.trackShape !== 'нет' ? r.trackShape + ' ' + r.trackSides : '' })),
+    rows: v ? v.rows.map(r => ({ room: r.room, a: r.a, qty: r.qty, group: r.group || '', note: r.note || '' })) : [], total: v ? v.total : 0,
+    working: !!(window.PROJECT && PROJECT.data && PROJECT.data._res === res && PROJECT.data.variant === cur) }; }
+  function editRows(fn) {
+    const v = res && res[cur]; if (!v) return false;
+    const was = window.PROJECT && PROJECT.data && PROJECT.data._res === res && PROJECT.data.variant === cur;
+    fn(v.rows); v.rows.forEach(r => { const x = MT.get(r.a); if (x) { r.n = x.n; r.p = x.p; } }); v.total = MT.priceKP(v.rows).total;
+    if (was) { PROJECT.data.rows = v.rows.map(r => Object.assign({}, r)); PROJECT.sync(); PROJECT.data._res = res; }
+    render(); return true;
+  }
+  window.WIZ = { setRooms(r) { rooms = (r || []).map(x => Object.assign(ROOM(), x)); draw(); }, importAI, current, editRows, get rooms() { return rooms; }, redraw: draw };
   if (/from=ai/.test(location.search)) { try { const d = JSON.parse(localStorage.getItem('maytoni_ai_kp_v1')); if (d && importAI(d)) setTimeout(() => window.showTab && window.showTab('wiz'), 50); } catch (e) { console.warn(e); } }
   draw();
 })();

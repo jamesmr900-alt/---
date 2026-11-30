@@ -88,5 +88,11 @@
     nav.appendChild(b);
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', addButton) : addButton();
-  window.HELP = { register, setTab, showIntro, startTour, hide };
+  /** Показать на элемент: прокрутка, подсветка, всплывающее пояснение со стрелкой (для ассистента). */
+  function point(el, html) {
+    if (!el) return false; hide(); el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => { tour = { point: true }; const p = place(el, '<button class="hint-x" title="Закрыть">✕</button>' + html, { hl: true }); if (p) p.style.zIndex = 9400; }, 450);
+    return true;
+  }
+  window.HELP = { register, setTab, showIntro, startTour, hide, point, tabs: TABS, get tab() { return curTab; } };
 })();
