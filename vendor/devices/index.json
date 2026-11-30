@@ -1,0 +1,1274 @@
+{
+ "maytoni": {
+  "721012": "vendor/devices/maytoni/721012.png",
+  "721010": "vendor/devices/maytoni/721010.png",
+  "721008": "vendor/devices/maytoni/721008.png",
+  "721017": "vendor/devices/maytoni/721017.png",
+  "721021": "vendor/devices/maytoni/721021.png",
+  "721013": "vendor/devices/maytoni/721013.png",
+  "721018": "vendor/devices/maytoni/721018.png",
+  "742002": "vendor/devices/maytoni/742002.png",
+  "725006": "vendor/devices/maytoni/725006.png",
+  "771001": "vendor/devices/maytoni/771001.png",
+  "MD003-1": "vendor/devices/maytoni/MD003-1.png",
+  "MSN002": "vendor/devices/maytoni/MSN002.png",
+  "MD003": "vendor/devices/maytoni/MD003.png",
+  "MD004": "vendor/devices/maytoni/MD004.png",
+  "734006": "vendor/devices/maytoni/734006.png",
+  "821015": "vendor/devices/maytoni/821015.png",
+  "725015": "vendor/devices/maytoni/725015.png",
+  "721019": "vendor/devices/maytoni/721019.png",
+  "721047": "vendor/devices/maytoni/721047.png"
+ },
+ "arlight": {
+  "my_LIB10.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB10.LIB_000.png",
+   "model": "",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "my_LIB10.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB10.LIB_001.png",
+   "model": "",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "022992": {
+   "file": "vendor/devices/arlight/022992.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "my_LIB10.LIB_003": {
+   "file": "vendor/devices/arlight/my_LIB10.LIB_003.png",
+   "model": "",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "018549": {
+   "file": "vendor/devices/arlight/018549.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "019859": {
+   "file": "vendor/devices/arlight/019859.png",
+   "model": "HX-803SA",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "023048": {
+   "file": "vendor/devices/arlight/023048.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "022187": {
+   "file": "vendor/devices/arlight/022187.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "027277": {
+   "file": "vendor/devices/arlight/027277.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "024503": {
+   "file": "vendor/devices/arlight/024503.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "022824": {
+   "file": "vendor/devices/arlight/022824.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "022898": {
+   "file": "vendor/devices/arlight/022898.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "my_LIB10.LIB_013": {
+   "file": "vendor/devices/arlight/my_LIB10.LIB_013.png",
+   "model": "SMART-K6-SPI",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "015069": {
+   "file": "vendor/devices/arlight/015069.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SPI/DMX"
+  },
+  "my_LIB12.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB12.LIB_000.png",
+   "model": "SR-8001",
+   "lib": "Датчики"
+  },
+  "023827": {
+   "file": "vendor/devices/arlight/023827.png",
+   "model": "DECODER",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_001.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_002.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "028453": {
+   "file": "vendor/devices/arlight/028453.png",
+   "model": "DMX512",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_005": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_005.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_006": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_006.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "027180": {
+   "file": "vendor/devices/arlight/027180.png",
+   "model": "INTELLIGENT",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_008": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_008.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "014674": {
+   "file": "vendor/devices/arlight/014674.png",
+   "model": "DMX512",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_010": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_010.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_012": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_012.png",
+   "model": "",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_014": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_014.png",
+   "model": "DECODER",
+   "lib": "Декодер DMX"
+  },
+  "023824": {
+   "file": "vendor/devices/arlight/023824.png",
+   "model": "DECODER",
+   "lib": "Декодер DMX"
+  },
+  "028411": {
+   "file": "vendor/devices/arlight/028411.png",
+   "model": "CONVERTER",
+   "lib": "Декодер DMX"
+  },
+  "028406": {
+   "file": "vendor/devices/arlight/028406.png",
+   "model": "DECODER",
+   "lib": "Декодер DMX"
+  },
+  "028410": {
+   "file": "vendor/devices/arlight/028410.png",
+   "model": "CONVERTER",
+   "lib": "Декодер DMX"
+  },
+  "028412": {
+   "file": "vendor/devices/arlight/028412.png",
+   "model": "CONVERTER",
+   "lib": "Декодер DMX"
+  },
+  "027130": {
+   "file": "vendor/devices/arlight/027130.png",
+   "model": "CONVERTER",
+   "lib": "Декодер DMX"
+  },
+  "028409": {
+   "file": "vendor/devices/arlight/028409.png",
+   "model": "DECODER",
+   "lib": "Декодер DMX"
+  },
+  "031113": {
+   "file": "vendor/devices/arlight/031113.png",
+   "model": "DIMMER",
+   "lib": "Декодер DMX"
+  },
+  "my_LIB14.LIB_024": {
+   "file": "vendor/devices/arlight/my_LIB14.LIB_024.png",
+   "model": "DMX512",
+   "lib": "Декодер DMX"
+  },
+  "026504": {
+   "file": "vendor/devices/arlight/026504.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026506": {
+   "file": "vendor/devices/arlight/026506.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "028709": {
+   "file": "vendor/devices/arlight/028709.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026757": {
+   "file": "vendor/devices/arlight/026757.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026403": {
+   "file": "vendor/devices/arlight/026403.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "025513": {
+   "file": "vendor/devices/arlight/025513.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "my_LIB15.LIB_007": {
+   "file": "vendor/devices/arlight/my_LIB15.LIB_007.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026464": {
+   "file": "vendor/devices/arlight/026464.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "027211": {
+   "file": "vendor/devices/arlight/027211.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "030559": {
+   "file": "vendor/devices/arlight/030559.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026166": {
+   "file": "vendor/devices/arlight/026166.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "028204": {
+   "file": "vendor/devices/arlight/028204.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026503": {
+   "file": "vendor/devices/arlight/026503.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "my_LIB15.LIB_015": {
+   "file": "vendor/devices/arlight/my_LIB15.LIB_015.png",
+   "model": "",
+   "lib": "DALI"
+  },
+  "027184": {
+   "file": "vendor/devices/arlight/027184.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "029279": {
+   "file": "vendor/devices/arlight/029279.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "026496": {
+   "file": "vendor/devices/arlight/026496.png",
+   "model": "OUTPUT",
+   "lib": "DALI"
+  },
+  "033051": {
+   "file": "vendor/devices/arlight/033051.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "029283": {
+   "file": "vendor/devices/arlight/029283.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI"
+  },
+  "030915": {
+   "file": "vendor/devices/arlight/030915.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры DMX"
+  },
+  "my_LIB2.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB2.LIB_000.png",
+   "model": "",
+   "lib": "Контроллеры"
+  },
+  "my_LIB2.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB2.LIB_001.png",
+   "model": "",
+   "lib": "Контроллеры"
+  },
+  "027185": {
+   "file": "vendor/devices/arlight/027185.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры"
+  },
+  "024981": {
+   "file": "vendor/devices/arlight/024981.png",
+   "model": "DIMMER",
+   "lib": "Контроллеры"
+  },
+  "my_LIB2.LIB_005": {
+   "file": "vendor/devices/arlight/my_LIB2.LIB_005.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры"
+  },
+  "my_LIB2.LIB_006": {
+   "file": "vendor/devices/arlight/my_LIB2.LIB_006.png",
+   "model": "",
+   "lib": "Контроллеры"
+  },
+  "025039": {
+   "file": "vendor/devices/arlight/025039.png",
+   "model": "SMART-SWITCH",
+   "lib": "Контроллеры SMART"
+  },
+  "my_LIB20.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB20.LIB_001.png",
+   "model": "",
+   "lib": "Контроллеры SMART"
+  },
+  "my_LIB20.LIB_003": {
+   "file": "vendor/devices/arlight/my_LIB20.LIB_003.png",
+   "model": "",
+   "lib": "Контроллеры SMART"
+  },
+  "my_LIB20.LIB_004": {
+   "file": "vendor/devices/arlight/my_LIB20.LIB_004.png",
+   "model": "",
+   "lib": "Контроллеры SMART"
+  },
+  "028440": {
+   "file": "vendor/devices/arlight/028440.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "028441": {
+   "file": "vendor/devices/arlight/028441.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "028442": {
+   "file": "vendor/devices/arlight/028442.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "028443": {
+   "file": "vendor/devices/arlight/028443.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "my_LIB20.LIB_009": {
+   "file": "vendor/devices/arlight/my_LIB20.LIB_009.png",
+   "model": "DIMMER",
+   "lib": "Контроллеры SMART"
+  },
+  "025031": {
+   "file": "vendor/devices/arlight/025031.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "023821": {
+   "file": "vendor/devices/arlight/023821.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "034501": {
+   "file": "vendor/devices/arlight/034501.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "031679": {
+   "file": "vendor/devices/arlight/031679.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "028299": {
+   "file": "vendor/devices/arlight/028299.png",
+   "model": "SWITCH",
+   "lib": "Контроллеры SMART"
+  },
+  "032988": {
+   "file": "vendor/devices/arlight/032988.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SMART"
+  },
+  "031607": {
+   "file": "vendor/devices/arlight/031607.png",
+   "model": "DIMMER",
+   "lib": "Контроллеры SMART"
+  },
+  "033122": {
+   "file": "vendor/devices/arlight/033122.png",
+   "model": "OUTPUT",
+   "lib": "Контроллеры SMART"
+  },
+  "029919": {
+   "file": "vendor/devices/arlight/029919.png",
+   "model": "OUTPUT",
+   "lib": "Контроллеры SMART"
+  },
+  "my_LIB21.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB21.LIB_000.png",
+   "model": "",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "027139": {
+   "file": "vendor/devices/arlight/027139.png",
+   "model": "DIMMABLE",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "026046": {
+   "file": "vendor/devices/arlight/026046.png",
+   "model": "DIMMABLE",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "030908": {
+   "file": "vendor/devices/arlight/030908.png",
+   "model": "INTELLIGENT",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "030909": {
+   "file": "vendor/devices/arlight/030909.png",
+   "model": "INTELLIGENT",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "030910": {
+   "file": "vendor/devices/arlight/030910.png",
+   "model": "INTELLIGENT",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "030928": {
+   "file": "vendor/devices/arlight/030928.png",
+   "model": "DIMMABLE",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "025122": {
+   "file": "vendor/devices/arlight/025122.png",
+   "model": "DIMMABLE",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "025111": {
+   "file": "vendor/devices/arlight/025111.png",
+   "model": "DIMMABLE",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "my_LIB21.LIB_017": {
+   "file": "vendor/devices/arlight/my_LIB21.LIB_017.png",
+   "model": "SUPPLY",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "my_LIB21.LIB_018": {
+   "file": "vendor/devices/arlight/my_LIB21.LIB_018.png",
+   "model": "SUPPLY",
+   "lib": "Блоки питания - Драйверы"
+  },
+  "025542": {
+   "file": "vendor/devices/arlight/025542.png",
+   "model": "INTELLIGENT",
+   "lib": "KNX"
+  },
+  "025660": {
+   "file": "vendor/devices/arlight/025660.png",
+   "model": "INTELLIGENT",
+   "lib": "KNX"
+  },
+  "025665": {
+   "file": "vendor/devices/arlight/025665.png",
+   "model": "KNX-708-SW10-DIN",
+   "lib": "KNX"
+  },
+  "025676": {
+   "file": "vendor/devices/arlight/025676.png",
+   "model": "UNTELLIGENT",
+   "lib": "KNX"
+  },
+  "025659": {
+   "file": "vendor/devices/arlight/025659.png",
+   "model": "INTELLIGENT",
+   "lib": "KNX"
+  },
+  "025679": {
+   "file": "vendor/devices/arlight/025679.png",
+   "model": "INTELLIGENT",
+   "lib": "KNX"
+  },
+  "023038": {
+   "file": "vendor/devices/arlight/023038.png",
+   "model": "SR-KNO611-IN",
+   "lib": "KNX панели"
+  },
+  "025670": {
+   "file": "vendor/devices/arlight/025670.png",
+   "model": "KNX-113-35-IN",
+   "lib": "KNX панели"
+  },
+  "my_LIB23.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB23.LIB_002.png",
+   "model": "",
+   "lib": "KNX панели"
+  },
+  "025605": {
+   "file": "vendor/devices/arlight/025605.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE"
+  },
+  "025611": {
+   "file": "vendor/devices/arlight/025611.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE"
+  },
+  "026090": {
+   "file": "vendor/devices/arlight/026090.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE"
+  },
+  "025614": {
+   "file": "vendor/devices/arlight/025614.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE Панели"
+  },
+  "025616": {
+   "file": "vendor/devices/arlight/025616.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE Панели"
+  },
+  "025620": {
+   "file": "vendor/devices/arlight/025620.png",
+   "model": "INTELLIGENT",
+   "lib": "Z-WAVE Панели"
+  },
+  "023743": {
+   "file": "vendor/devices/arlight/023743.png",
+   "model": "DIMMER",
+   "lib": "Диммеры"
+  },
+  "my_LIB31.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB31.LIB_000.png",
+   "model": "",
+   "lib": "Панели DALI"
+  },
+  "my_LIB31.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB31.LIB_001.png",
+   "model": "",
+   "lib": "Панели DALI"
+  },
+  "025505": {
+   "file": "vendor/devices/arlight/025505.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "025525": {
+   "file": "vendor/devices/arlight/025525.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "023791": {
+   "file": "vendor/devices/arlight/023791.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "026773": {
+   "file": "vendor/devices/arlight/026773.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "025526": {
+   "file": "vendor/devices/arlight/025526.png",
+   "model": "DALI-133-1G-RGB-IN",
+   "lib": "Панели DALI"
+  },
+  "025507": {
+   "file": "vendor/devices/arlight/025507.png",
+   "model": "DALI-223-1G-MIX-IN",
+   "lib": "Панели DALI"
+  },
+  "023794": {
+   "file": "vendor/devices/arlight/023794.png",
+   "model": "LNOINV",
+   "lib": "Панели DALI"
+  },
+  "023803": {
+   "file": "vendor/devices/arlight/023803.png",
+   "model": "SR-2300TR-DT8-G1-IN",
+   "lib": "Панели DALI"
+  },
+  "023804": {
+   "file": "vendor/devices/arlight/023804.png",
+   "model": "LNOTIVG",
+   "lib": "Панели DALI"
+  },
+  "022558": {
+   "file": "vendor/devices/arlight/022558.png",
+   "model": "",
+   "lib": "Панели DALI"
+  },
+  "032504": {
+   "file": "vendor/devices/arlight/032504.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "032502": {
+   "file": "vendor/devices/arlight/032502.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "031100": {
+   "file": "vendor/devices/arlight/031100.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "029243": {
+   "file": "vendor/devices/arlight/029243.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "029244": {
+   "file": "vendor/devices/arlight/029244.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "029245": {
+   "file": "vendor/devices/arlight/029245.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "031101": {
+   "file": "vendor/devices/arlight/031101.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "037199": {
+   "file": "vendor/devices/arlight/037199.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "026347": {
+   "file": "vendor/devices/arlight/026347.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "026493": {
+   "file": "vendor/devices/arlight/026493.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "025501": {
+   "file": "vendor/devices/arlight/025501.png",
+   "model": "INTELLIGENT",
+   "lib": "Панели DALI"
+  },
+  "my_LIB37.LIB_000": {
+   "file": "vendor/devices/arlight/my_LIB37.LIB_000.png",
+   "model": "",
+   "lib": "Панели 0-10"
+  },
+  "my_LIB37.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB37.LIB_001.png",
+   "model": "",
+   "lib": "Панели 0-10"
+  },
+  "028430": {
+   "file": "vendor/devices/arlight/028430.png",
+   "model": "ROTARY",
+   "lib": "Панели 0-10"
+  },
+  "025037": {
+   "file": "vendor/devices/arlight/025037.png",
+   "model": "ROTARY",
+   "lib": "Панели 0-10"
+  },
+  "028432": {
+   "file": "vendor/devices/arlight/028432.png",
+   "model": "OUTPUT",
+   "lib": "Панели 0-10"
+  },
+  "027112": {
+   "file": "vendor/devices/arlight/027112.png",
+   "model": "OUTPUT",
+   "lib": "Панели 0-10"
+  },
+  "027111": {
+   "file": "vendor/devices/arlight/027111.png",
+   "model": "SMART-P34-DIM-",
+   "lib": "Панели 0-10"
+  },
+  "033010": {
+   "file": "vendor/devices/arlight/033010.png",
+   "model": "OUTPUT",
+   "lib": "Панели 0-10"
+  },
+  "022196": {
+   "file": "vendor/devices/arlight/022196.png",
+   "model": "SR-2834RGBW-AC-RF-IN",
+   "lib": "Панели SR"
+  },
+  "022516": {
+   "file": "vendor/devices/arlight/022516.png",
+   "model": "ROTARY",
+   "lib": "Панели SR"
+  },
+  "021063": {
+   "file": "vendor/devices/arlight/021063.png",
+   "model": "SR-2830B-AC-RF-IN",
+   "lib": "Панели SR"
+  },
+  "023030": {
+   "file": "vendor/devices/arlight/023030.png",
+   "model": "ROTARY",
+   "lib": "Панели SMART"
+  },
+  "025137": {
+   "file": "vendor/devices/arlight/025137.png",
+   "model": "ROTARY",
+   "lib": "Панели SMART"
+  },
+  "025168": {
+   "file": "vendor/devices/arlight/025168.png",
+   "model": "SMART-P22-RGBW",
+   "lib": "Панели SMART"
+  },
+  "028129": {
+   "file": "vendor/devices/arlight/028129.png",
+   "model": "SMART-P17-DIM",
+   "lib": "Панели SMART"
+  },
+  "028137": {
+   "file": "vendor/devices/arlight/028137.png",
+   "model": "SMART-P43-MIX",
+   "lib": "Панели SMART"
+  },
+  "027104": {
+   "file": "vendor/devices/arlight/027104.png",
+   "model": "SMART-P30-RGBW",
+   "lib": "Панели SMART"
+  },
+  "028140": {
+   "file": "vendor/devices/arlight/028140.png",
+   "model": "SMART-P45-RGBW",
+   "lib": "Панели SMART"
+  },
+  "028322": {
+   "file": "vendor/devices/arlight/028322.png",
+   "model": "SMART-P67-MULTI",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_009": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_009.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_010": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_010.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_011": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_011.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_012": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_012.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_013": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_013.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_014": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_014.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "my_LIB39.LIB_015": {
+   "file": "vendor/devices/arlight/my_LIB39.LIB_015.png",
+   "model": "",
+   "lib": "Панели SMART"
+  },
+  "033764": {
+   "file": "vendor/devices/arlight/033764.png",
+   "model": "SMART-P8-RGB-G-IN",
+   "lib": "Панели SMART"
+  },
+  "034781": {
+   "file": "vendor/devices/arlight/034781.png",
+   "model": "SMART-P6-DIM-G-IN",
+   "lib": "Панели SMART"
+  },
+  "024184": {
+   "file": "vendor/devices/arlight/024184.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "023061": {
+   "file": "vendor/devices/arlight/023061.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "023829": {
+   "file": "vendor/devices/arlight/023829.png",
+   "model": "REPEATER",
+   "lib": "Диммеры SMART"
+  },
+  "my_LIB40.LIB_003": {
+   "file": "vendor/devices/arlight/my_LIB40.LIB_003.png",
+   "model": "",
+   "lib": "Диммеры SMART"
+  },
+  "my_LIB40.LIB_004": {
+   "file": "vendor/devices/arlight/my_LIB40.LIB_004.png",
+   "model": "",
+   "lib": "Диммеры SMART"
+  },
+  "028434": {
+   "file": "vendor/devices/arlight/028434.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "028436": {
+   "file": "vendor/devices/arlight/028436.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "028437": {
+   "file": "vendor/devices/arlight/028437.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "032999": {
+   "file": "vendor/devices/arlight/032999.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "027133": {
+   "file": "vendor/devices/arlight/027133.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "025133": {
+   "file": "vendor/devices/arlight/025133.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "my_LIB40.LIB_012": {
+   "file": "vendor/devices/arlight/my_LIB40.LIB_012.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "028175": {
+   "file": "vendor/devices/arlight/028175.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART"
+  },
+  "019466": {
+   "file": "vendor/devices/arlight/019466.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SR"
+  },
+  "my_LIB41.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB41.LIB_001.png",
+   "model": "",
+   "lib": "Диммеры SR"
+  },
+  "my_LIB41.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB41.LIB_002.png",
+   "model": "",
+   "lib": "Диммеры SR"
+  },
+  "my_LIB41.LIB_003": {
+   "file": "vendor/devices/arlight/my_LIB41.LIB_003.png",
+   "model": "",
+   "lib": "Диммеры SR"
+  },
+  "my_LIB41.LIB_004": {
+   "file": "vendor/devices/arlight/my_LIB41.LIB_004.png",
+   "model": "",
+   "lib": "Диммеры SR"
+  },
+  "my_LIB41.LIB_005": {
+   "file": "vendor/devices/arlight/my_LIB41.LIB_005.png",
+   "model": "",
+   "lib": "Диммеры SR"
+  },
+  "028195": {
+   "file": "vendor/devices/arlight/028195.png",
+   "model": "CONTROLLER",
+   "lib": "Диммеры 0-10"
+  },
+  "027136": {
+   "file": "vendor/devices/arlight/027136.png",
+   "model": "DIMMER",
+   "lib": "Диммеры 0-10"
+  },
+  "my_LIB42.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB42.LIB_002.png",
+   "model": "DIMMER",
+   "lib": "Диммеры 0-10"
+  },
+  "025036": {
+   "file": "vendor/devices/arlight/025036.png",
+   "model": "CONVERTER",
+   "lib": "Диммеры 0-10"
+  },
+  "029032": {
+   "file": "vendor/devices/arlight/029032.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA BLE"
+  },
+  "032347": {
+   "file": "vendor/devices/arlight/032347.png",
+   "model": "DIMMER",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "032508": {
+   "file": "vendor/devices/arlight/032508.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "032507": {
+   "file": "vendor/devices/arlight/032507.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "032342": {
+   "file": "vendor/devices/arlight/032342.png",
+   "model": "DIMMER",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "032344": {
+   "file": "vendor/devices/arlight/032344.png",
+   "model": "DIMMER",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "036361": {
+   "file": "vendor/devices/arlight/036361.png",
+   "model": "DIMMER",
+   "lib": "TUYA WI-FI RF433MHz Диммеры"
+  },
+  "033002": {
+   "file": "vendor/devices/arlight/033002.png",
+   "model": "SWITCH",
+   "lib": "TUYA WI-FI RF433MHz Реле"
+  },
+  "029696": {
+   "file": "vendor/devices/arlight/029696.png",
+   "model": "TY-706-WF-DIN",
+   "lib": "TUYA WI-FI RF433MHz Реле"
+  },
+  "029381": {
+   "file": "vendor/devices/arlight/029381.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Реле"
+  },
+  "036221": {
+   "file": "vendor/devices/arlight/036221.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Реле"
+  },
+  "032920": {
+   "file": "vendor/devices/arlight/032920.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Драйверы"
+  },
+  "029286": {
+   "file": "vendor/devices/arlight/029286.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Драйверы"
+  },
+  "032921": {
+   "file": "vendor/devices/arlight/032921.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Драйверы"
+  },
+  "032919": {
+   "file": "vendor/devices/arlight/032919.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Драйверы"
+  },
+  "032813": {
+   "file": "vendor/devices/arlight/032813.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA WI-FI RF433MHz Драйверы"
+  },
+  "032991": {
+   "file": "vendor/devices/arlight/032991.png",
+   "model": "DIMMER",
+   "lib": "TUYA WI-FI RF433MHz TRIAC"
+  },
+  "032555": {
+   "file": "vendor/devices/arlight/032555.png",
+   "model": "SUPPLY",
+   "lib": "Блоки ПИТАНИЯ"
+  },
+  "031831": {
+   "file": "vendor/devices/arlight/031831.png",
+   "model": "BATTERY",
+   "lib": "Блоки ПИТАНИЯ"
+  },
+  "023066": {
+   "file": "vendor/devices/arlight/023066.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART TRIAC"
+  },
+  "035061": {
+   "file": "vendor/devices/arlight/035061.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SMART TRIAC"
+  },
+  "029910": {
+   "file": "vendor/devices/arlight/029910.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA BLE Конвертер"
+  },
+  "031636": {
+   "file": "vendor/devices/arlight/031636.png",
+   "model": "INTELLIGENT",
+   "lib": "TUYA BLE Конвертер"
+  },
+  "029895": {
+   "file": "vendor/devices/arlight/029895.png",
+   "model": "CONVERTER",
+   "lib": "Конвертеры"
+  },
+  "027129": {
+   "file": "vendor/devices/arlight/027129.png",
+   "model": "CONVERTER",
+   "lib": "Конвертеры"
+  },
+  "029928": {
+   "file": "vendor/devices/arlight/029928.png",
+   "model": "DIMMER",
+   "lib": "Диммеры SIRIUS"
+  },
+  "027114": {
+   "file": "vendor/devices/arlight/027114.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI драйверы"
+  },
+  "my_LIB64.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB64.LIB_001.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI драйверы"
+  },
+  "031311": {
+   "file": "vendor/devices/arlight/031311.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI драйверы"
+  },
+  "028088": {
+   "file": "vendor/devices/arlight/028088.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI драйверы"
+  },
+  "my_LIB64.LIB_004": {
+   "file": "vendor/devices/arlight/my_LIB64.LIB_004.png",
+   "model": "DIMMABLE",
+   "lib": "DALI драйверы"
+  },
+  "026485": {
+   "file": "vendor/devices/arlight/026485.png",
+   "model": "INTELLIGENT",
+   "lib": "DALI конвертеры"
+  },
+  "028405": {
+   "file": "vendor/devices/arlight/028405.png",
+   "model": "OUTPUT",
+   "lib": "Панели DMX512"
+  },
+  "028424": {
+   "file": "vendor/devices/arlight/028424.png",
+   "model": "SMART-P90-DIM-G-IN",
+   "lib": "Панели DMX512"
+  },
+  "018268": {
+   "file": "vendor/devices/arlight/018268.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_001.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_002.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_003": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_003.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_004": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_004.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_005": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_005.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_006": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_006.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_007": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_007.png",
+   "model": "",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_008": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_008.png",
+   "model": "SRP-1009-50W",
+   "lib": "Контроллеры SR"
+  },
+  "my_LIB7.LIB_009": {
+   "file": "vendor/devices/arlight/my_LIB7.LIB_009.png",
+   "model": "CONTROLLER",
+   "lib": "Контроллеры SR"
+  },
+  "019788": {
+   "file": "vendor/devices/arlight/019788.png",
+   "model": "SR-1009LC-RGB",
+   "lib": "Контроллеры SR"
+  },
+  "033094": {
+   "file": "vendor/devices/arlight/033094.png",
+   "model": "LN-SPI-6CH",
+   "lib": "Усилители"
+  },
+  "my_LIB9.LIB_001": {
+   "file": "vendor/devices/arlight/my_LIB9.LIB_001.png",
+   "model": "LN-DMX-1CH",
+   "lib": "Усилители"
+  },
+  "my_LIB9.LIB_002": {
+   "file": "vendor/devices/arlight/my_LIB9.LIB_002.png",
+   "model": "",
+   "lib": "Усилители"
+  },
+  "027210": {
+   "file": "vendor/devices/arlight/027210.png",
+   "model": "LEDAMPLIFIER",
+   "lib": "Усилители"
+  },
+  "027204": {
+   "file": "vendor/devices/arlight/027204.png",
+   "model": "LEDAMPLIFIER",
+   "lib": "Усилители"
+  },
+  "016840": {
+   "file": "vendor/devices/arlight/016840.png",
+   "model": "CT315-1CH",
+   "lib": "Усилители"
+  },
+  "my_LIB9.LIB_006": {
+   "file": "vendor/devices/arlight/my_LIB9.LIB_006.png",
+   "model": "",
+   "lib": "Усилители"
+  },
+  "029918": {
+   "file": "vendor/devices/arlight/029918.png",
+   "model": "OUTPUT",
+   "lib": "Усилители"
+  },
+  "my_LIB9.LIB_009": {
+   "file": "vendor/devices/arlight/my_LIB9.LIB_009.png",
+   "model": "",
+   "lib": "Усилители"
+  },
+  "022189": {
+   "file": "vendor/devices/arlight/022189.png",
+   "model": "LN-RS485-TTL",
+   "lib": "Усилители"
+  },
+  "016918": {
+   "file": "vendor/devices/arlight/016918.png",
+   "model": "AMPLIFIER",
+   "lib": "Усилители"
+  },
+  "027125": {
+   "file": "vendor/devices/arlight/027125.png",
+   "model": "SMART-RGB",
+   "lib": "Усилители"
+  },
+  "028419": {
+   "file": "vendor/devices/arlight/028419.png",
+   "model": "SPISIGNAL",
+   "lib": "Усилители"
+  },
+  "022200": {
+   "file": "vendor/devices/arlight/022200.png",
+   "model": "WIRELESS",
+   "lib": "Усилители"
+  },
+  "028415": {
+   "file": "vendor/devices/arlight/028415.png",
+   "model": "REPEATER",
+   "lib": "Усилители"
+  },
+  "028142": {
+   "file": "vendor/devices/arlight/028142.png",
+   "model": "REPEATER",
+   "lib": "Усилители"
+  },
+  "032759": {
+   "file": "vendor/devices/arlight/032759.png",
+   "model": "REPEATER",
+   "lib": "Усилители"
+  },
+  "029601": {
+   "file": "vendor/devices/arlight/029601.png",
+   "model": "REPEATER",
+   "lib": "Усилители"
+  },
+  "023830": {
+   "file": "vendor/devices/arlight/023830.png",
+   "model": "AMPLIFIER",
+   "lib": "Усилители"
+  },
+  "023831": {
+   "file": "vendor/devices/arlight/023831.png",
+   "model": "AMPLIFIER",
+   "lib": "Усилители"
+  },
+  "023833": {
+   "file": "vendor/devices/arlight/023833.png",
+   "model": "REPEATER",
+   "lib": "Усилители"
+  },
+  "021599": {
+   "file": "vendor/devices/arlight/021599.png",
+   "model": "ANALOG",
+   "lib": "Усилители"
+  }
+ },
+ "parts": {
+  "clamp-grey-orange": "vendor/devices/parts/clamp-grey-orange.png",
+  "dip-on-12": "vendor/devices/parts/dip-on-12.png",
+  "leds-reset-dip": "vendor/devices/parts/leds-reset-dip.png",
+  "clamp-orange-grey": "vendor/devices/parts/clamp-orange-grey.png",
+  "rotary-black": "vendor/devices/parts/rotary-black.png",
+  "rotary-white": "vendor/devices/parts/rotary-white.png",
+  "keypad-white": "vendor/devices/parts/keypad-white.png"
+ }
+}
