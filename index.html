@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611302056">
+<link rel="stylesheet" href="css/app.css?v=202611302059">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,18 +45,18 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611302056"></script>
-<script src="js/agent-def.js?v=202611302056"></script>
-<script src="js/eng-kb.js?v=202611302056"></script>
-<script src="js/engine.js?v=202611302056"></script>
-<script src="js/kits.js?v=202611302056"></script>
-<script src="js/devices-lib.js?v=202611302056"></script>
-<script src="js/scheme.js?v=202611302056"></script>
-<script src="js/help.js?v=202611302056"></script>
-<script src="js/help-content.js?v=202611302056"></script>
-<script src="js/ui.js?v=202611302056"></script>
-<script src="js/docs.js?v=202611302056"></script>
-<script type="module" src="js/viz3d.js?v=202611302056"></script>
+<script src="js/config.js?v=202611302059"></script>
+<script src="js/agent-def.js?v=202611302059"></script>
+<script src="js/eng-kb.js?v=202611302059"></script>
+<script src="js/engine.js?v=202611302059"></script>
+<script src="js/kits.js?v=202611302059"></script>
+<script src="js/devices-lib.js?v=202611302059"></script>
+<script src="js/scheme.js?v=202611302059"></script>
+<script src="js/help.js?v=202611302059"></script>
+<script src="js/help-content.js?v=202611302059"></script>
+<script src="js/ui.js?v=202611302059"></script>
+<script src="js/docs.js?v=202611302059"></script>
+<script type="module" src="js/viz3d.js?v=202611302059"></script>
 <script>
 (async function () {
   'use strict';
@@ -575,13 +575,24 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
   /* ---------- Режим «артефакт Claude»: запросы идут через аккаунт Claude того, кто открыл страницу ---------- */
   let SAMPLE = null, SLIM = null, cturns = [];
   const CKEY = EMBED ? 'maytoni_chat_claude_tools_v1' : 'maytoni_chat_claude_v1';
+  // API Claude взят у страницы-родителя (окошко на «Инструментах»): платформа проверяет «простой объект» по своему окну —
+  // объекты и массивы, созданные во вложенной странице, ей не подходят. Пересоздаём их в окне родителя (функции и Blob — тоже переносим).
+  let REALM = window;
+  function toRealm(v) {
+    if (REALM === window || v == null || typeof v !== 'object') return v;
+    if (v instanceof Blob) return new REALM.Blob([v], { type: v.type });
+    if (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype) return v;
+    if (Array.isArray(v)) { const a = new REALM.Array(); v.forEach(x => a.push(toRealm(x))); return a; }
+    const o = new REALM.Object(); for (const k of Object.keys(v)) { const x = v[k]; o[k] = typeof x === 'function' ? wrapFn(x) : toRealm(x); } return o;
+  }
+  const wrapFn = f => new REALM.Function('f', 'conv', 'return function () { return Promise.resolve(f.apply(null, arguments)).then(conv); }')(f, toRealm);
   const claudeReady = (async () => {
     // в окошке на «Инструментах» (iframe) API артефакта есть у страницы-родителя
     // в окошке на «Инструментах» (iframe) отвечает только страница верхнего уровня артефакта — берём API у неё
     let C = null; if (EMBED) { try { C = PW.claude; } catch (e) { } }
     if (!(C && C.use)) C = window.claude;
     if (!(C && C.use)) return null;
-    try { SAMPLE = await C.use('sample'); if (!SAMPLE && EMBED && window.claude && window.claude.use && window.claude !== C) SAMPLE = await window.claude.use('sample'); if (SAMPLE) SLIM = await SAMPLE.limits().catch(() => null); } catch (e) { SAMPLE = null; }
+    try { if (EMBED && C !== window.claude) REALM = PW; SAMPLE = await C.use('sample'); if (!SAMPLE) REALM = window; if (!SAMPLE && EMBED && window.claude && window.claude.use && window.claude !== C) { REALM = window; SAMPLE = await window.claude.use('sample'); } if (SAMPLE) SLIM = await SAMPLE.limits().catch(() => null); } catch (e) { SAMPLE = null; }
     return SAMPLE;
   })();
   const RULES = () => (window.MT_AGENT ? MT_AGENT.SYSTEM : '') + '\n\n## Как ты работаешь здесь\nТы встроен в страницу комплектатора; функции страницы доступны тебе как инструменты (каталог, расчёт, аналоги, 3D, КП). Вложения: изображения приходят картинками, PDF — картинками первых страниц и текстовым слоем, таблицы — текстом. Отвечай на русском, коротко, таблицы — в Markdown.';
@@ -628,7 +639,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     try {
       const opts = { cache: false, onText: ({ text: t }) => { wait.remove(); if (!bubble) bubble = add('a', '', false); bubble.innerHTML = md(t); $('#msgs').scrollTop = 1e9; } };
       if (tools.length) opts.tools = tools; if (images.length) opts.images = images;
-      const res = await SAMPLE([{ role: 'user', content: RULES() }, ...turns], opts);
+      const res = await SAMPLE(toRealm([{ role: 'user', content: RULES() }, ...turns]), toRealm(opts));
       cturns.push({ role: 'assistant', content: res.text });
       if (bubble) { log.push(['a', bubble.innerHTML]); } else add('a', md(res.text));
       if (res.truncated) add('tool', 'Ответ обрезан по длине — попросите продолжить.');
