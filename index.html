@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611301124">
+<link rel="stylesheet" href="css/app.css?v=202611301234">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,7 @@
     <div class="side">
       <div class="card">
         <div class="row" style="justify-content:space-between"><h3 style="margin:0" id="kpTitle">КП</h3>
-          <div class="row"><button class="b sm" id="kpX">Скачать xlsx</button><button class="b ghost sm" id="kpClr">Очистить</button></div></div>
+          <div class="row"><button class="b sm" id="kpTools" title="Открыть это КП как рабочий вариант на странице «Инструменты» и дорабатывать там">Открыть в Инструментах</button><button class="b ghost sm" id="kpX">Скачать xlsx</button><button class="b ghost sm" id="kpClr">Очистить</button></div></div>
         <div id="kpBox" style="margin-top:8px"></div>
       </div>
       <div class="card" id="v3dCard" hidden><div class="row" style="justify-content:space-between"><h3 style="margin:0" id="v3dTitle">3D</h3><button class="b ghost sm" id="v3dClose">Скрыть</button></div><div id="v3d" style="margin-top:8px"></div><div id="v3dList" class="mute" style="margin-top:6px"></div></div>
@@ -41,14 +41,17 @@
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611301124"></script>
-<script src="js/agent-def.js?v=202611301124"></script>
-<script src="js/eng-kb.js?v=202611301124"></script>
-<script src="js/engine.js?v=202611301124"></script>
-<script src="js/help.js?v=202611301124"></script>
-<script src="js/help-content.js?v=202611301124"></script>
-<script src="js/ui.js?v=202611301124"></script>
-<script type="module" src="js/viz3d.js?v=202611301124"></script>
+<script src="js/config.js?v=202611301234"></script>
+<script src="js/agent-def.js?v=202611301234"></script>
+<script src="js/eng-kb.js?v=202611301234"></script>
+<script src="js/engine.js?v=202611301234"></script>
+<script src="js/kits.js?v=202611301234"></script>
+<script src="js/devices-lib.js?v=202611301234"></script>
+<script src="js/scheme.js?v=202611301234"></script>
+<script src="js/help.js?v=202611301234"></script>
+<script src="js/help-content.js?v=202611301234"></script>
+<script src="js/ui.js?v=202611301234"></script>
+<script type="module" src="js/viz3d.js?v=202611301234"></script>
 <script>
 (async function () {
   'use strict';
@@ -96,10 +99,10 @@
     } catch (e) { }
   }
   function welcome() {
-    add('a', md(`Здравствуйте! Я ассистент-комплектатор **Maytoni**. Подберу освещение по плану или размерам, посчитаю освещённость, найду аналоги и соберу КП — его можно скачать в xlsx из панели КП.\n\nОпишите объект или прикрепите план / готовое КП.`), false);
+    add('a', md(`Здравствуйте! Я ассистент-комплектатор **Maytoni**. Подберу освещение по плану или размерам, посчитаю освещённость, найду аналоги, нарисую схему подключения и соберу КП — его можно скачать в xlsx или «Открыть в Инструментах» и доработать там. Вижу и то, что вы собрали в Инструментах, — могу проверить итоговое КП.\n\nОпишите объект или прикрепите план / готовое КП.`), false);
     const s = document.createElement('div'); s.className = 'suggest';
     ['Подобрать свет в гостиную 5,2×4,5 м, потолок ГКЛ 2,75 м, белые встраиваемые', 'Проверить моё КП по освещённости (прикреплю xlsx и план)',
-      'Найти аналог для Reif DL048-01W под шпаклёвку', 'Покажи в 3D кухню-гостиную 6×4 м с подвесами над столом'].forEach(t => {
+      'Найти аналог для Reif DL048-01W под шпаклёвку', 'Покажи в 3D кухню-гостиную 6×4 м с подвесами над столом', 'Проверь итоговое КП, которое я собрал в Инструментах', 'Нарисуй схему подключения: мастер DALI 721010, 2 реле 721021, 30 драйверов'].forEach(t => {
       const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('#inp').value = t; $('#inp').focus(); }; s.appendChild(b); });
     $('#msgs').appendChild(s);
   }
@@ -155,7 +158,93 @@
   /* ---------- Инструменты (выполняются в браузере) ---------- */
   const short = x => x && { article: x.a, name: x.n, group: x.g, type: x.t, series: x.se, color: x.col, W: x.w, lm: x.lm, angle: x.ang, K: x.k, IP: x.ip, cap: x.cap,
     price_rub: x.p || null, status: x.st, size_mm: [x.h, x.dm || x.l, x.wd].filter(Boolean).join('×') || undefined, dimming: x.dim, control: x.ctl };
-  const CALCS = {}; let view3d = null;
+  const CALCS = {}, ROOMDIMS = {}; let view3d = null;
+  /* ---------- Связь с «Инструментами» (общий localStorage) ---------- */
+  const PKEY = 'maytoni_project_v1', SKEY = 'maytoni_tools_state_v1';
+  const readJ = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  function groupFor(x, prev) {
+    if (!x) return prev || 'Прочее';
+    const c = MT.cls(x), k = MT.kind(x);
+    if (c === 'source') return prev || 'Лампы';
+    if (x.g === 'Voltum') return 'ЭУИ Voltum';
+    if (c === 'control' || /контроллер|диммер|реле|шлюз|датчик|пульт|панель|драйвер/.test(k)) return 'Управление';
+    if (['встраиваемый', 'накладной', 'потолочный'].includes(k)) return 'Общий свет';
+    if (k === 'настенный') return 'Бра';
+    if (k === 'подвесной') return 'Подвесы';
+    if (/трек|шинопровод/.test(k)) return 'Трек';
+    if (/лента|профиль|блок питания|неон/.test(k)) return 'Подсветка';
+    return 'Декоративный свет';
+  }
+  /** КП → рабочий вариант «Инструментов»: помещения (с размерами из расчётов), строки с группами; сохраняет группы и заметки строк, которые уже были. */
+  function projectFromKP() {
+    const K = kp.get(), old = readJ(PKEY), rows = [], rooms = [];
+    let prevRoom = null, prevGroup = null;
+    for (const r of K.rows) {
+      const room = r.room || 'Весь объект', x = MT.get(r.a), was = old && old.rows ? old.rows.find(o => o.room === room && o.a === r.a) : null;
+      if (room !== prevRoom) prevGroup = null;
+      const group = was && was.group || groupFor(x, prevGroup);
+      if (!x || MT.cls(x) !== 'source') prevGroup = group;
+      prevRoom = room;
+      rows.push({ room, a: r.a, qty: r.qty, group, note: was && was.note || 'от ассистента' });
+      if (!rooms.some(z => z.name === room)) {
+        const o = old && old.rooms ? old.rooms.find(z => z.name === room) : null, d = ROOMDIMS[room.toLowerCase()] || {}, c = CALCS[room.toLowerCase()];
+        rooms.push(o || Object.assign({ name: room, H: 2.75 }, c ? { L: c.grid.L, W: c.grid.W, H: c.R.H } : {}, d.L ? d : {}));
+      }
+    }
+    return { variant: old && old.variant || 'от ассистента', glob: old && old.glob || {}, rooms, rows };
+  }
+  function syncProject(force) { if (!force && !readJ(PKEY)) return; try { localStorage.setItem(PKEY, JSON.stringify(projectFromKP())); } catch (e) { } }
+  function ago(iso) { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'только что' : m < 60 ? m + ' мин назад' : Math.round(m / 60) + ' ч назад'; }
+  function toolsState(part) {
+    const S = readJ(SKEY), P = readJ(PKEY), out = { kp: TOOLS.kp_get() };
+    if (!S && !P) out.note = 'Страница «Инструменты» в этом браузере ещё не открывалась (или открыта старая версия — обновите её). Видно только общее КП.';
+    if (S) Object.assign(out, { tools_updated: ago(S.at), open_tab: S.tab });
+    if (P) out.project = { variant: P.variant, rooms: P.rooms.map(r => ({ name: r.name, L: r.L, W: r.W, H: r.H, S: r.S, calc: r._calc || undefined })),
+      rows: P.rows.map(r => ({ room: r.room, article: r.a, qty: r.qty, group: r.group, note: r.note })) };
+    if (S) for (const k of ['drawing', 'kpm', 'voltum', 'wizard', 'calcs']) if (S[k]) out[k] = S[k];
+    // проверка КП по правилам комплектации (как во вкладке «Проверка КП»)
+    try { const r = KITS.kpRuleCheck(kp.get().rows); out.rule_check = r.length ? r.slice(0, 80) : 'замечаний нет'; } catch (e) { }
+    // сверка «чертёж ↔ КП»: значки с чертежа (через модели из «КП Maytoni») против количества в КП
+    if (S && S.drawing && S.drawing.by_room && S.kpm && S.kpm.types) {
+      const map = {}; S.kpm.types.forEach(t => { if (t.article) map[t.label] = t.article; });
+      const kpQ = {}; kp.get().rows.forEach(r => { kpQ[r.a] = (kpQ[r.a] || 0) + r.qty; });
+      const drQ = {}; for (const room in S.drawing.by_room) for (const [lbl, n] of Object.entries(S.drawing.by_room[room])) { const a = map[lbl]; if (a) drQ[a] = (drQ[a] || 0) + n; }
+      out.drawing_vs_kp = Object.keys(drQ).map(a => ({ article: a, on_drawing: drQ[a], in_kp: kpQ[a] || 0, diff: (kpQ[a] || 0) - drQ[a] })).filter(x => x.diff);
+      if (!out.drawing_vs_kp.length) out.drawing_vs_kp = 'светильники с чертежа и КП совпадают по количеству';
+    }
+    if (part && part !== 'all') {
+      const keep = { kp: ['kp', 'rule_check'], project: ['project'], drawing: ['drawing', 'kpm', 'drawing_vs_kp'], wizard: ['wizard'], voltum: ['voltum'], calcs: ['calcs', 'project'] }[part] || [];
+      for (const k of Object.keys(out)) if (!keep.includes(k) && !['note', 'tools_updated', 'open_tab'].includes(k)) delete out[k];
+    }
+    return out;
+  }
+  /* ---------- Схемы подключения ---------- */
+  const SCHKEY = 'maytoni_schemes_v1';
+  const schemes = () => readJ(SCHKEY) || {};
+  const fitSvg = svg => svg.replace(/width="\d+" height="\d+"/, 'width="100%"');
+  function hydrateSchemes(root) {
+    root.querySelectorAll('.scheme[data-sch]:not([data-ok])').forEach(el => {
+      const id = el.dataset.sch, spec = schemes()[id]; el.dataset.ok = 1;
+      if (!spec || !window.MT_SCHEME) { el.innerHTML = '<p class="mute">Схема не сохранилась в этом браузере — попросите нарисовать заново.</p>'; return; }
+      const r = MT_SCHEME.render(spec);
+      el.innerHTML = `<div class="row" style="margin:4px 0 6px"><b>${esc(spec.title || 'Схема подключения')}</b><span class="mute">листов: ${r.sheets.length}</span><button class="b sm" data-sch-pdf="${id}" style="margin-left:auto">⬇ PDF</button></div>` +
+        r.sheets.map((s, i) => `<div style="border:1px solid #ddd;border-radius:6px;overflow:hidden;margin-bottom:8px;background:#fff;cursor:zoom-in" data-sch-zoom="${id}|${i}" title="Открыть крупно">${fitSvg(s.svg)}</div>
+          <div class="row" style="margin:-4px 0 10px"><span class="mute">Лист ${i + 1}. ${esc(s.title)}</span><button class="b ghost sm" data-sch-png="${id}|${i}" style="margin-left:auto">PNG</button></div>`).join('');
+    });
+  }
+  const alertMsg = t => MTUI.toast ? MTUI.toast(t) : console.warn(t);
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sch-pdf],[data-sch-png],[data-sch-zoom]'); if (!b) return;
+    const [id, i] = (b.dataset.schPdf || b.dataset.schPng || b.dataset.schZoom).split('|'), spec = schemes()[id]; if (!spec) return;
+    if (b.dataset.schPdf) { b.disabled = true; b.textContent = 'готовлю…'; try { await MT_SCHEME.pdf(spec); } catch (er) { alertMsg('PDF не получился: ' + er.message); } b.disabled = false; b.textContent = '⬇ PDF'; }
+    else if (b.dataset.schPng) { const r = MT_SCHEME.render(spec); try { await MT_SCHEME.png(r.sheets[+i].svg, (spec.title || 'Схема') + ' — лист ' + (+i + 1)); } catch (er) { alertMsg('PNG не получился: ' + er.message); } }
+    else {
+      const r = MT_SCHEME.render(spec), ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;overflow:auto;padding:20px;cursor:zoom-out';
+      ov.innerHTML = `<div style="background:#fff;margin:auto;max-width:2400px">${fitSvg(r.sheets[+i].svg)}</div>`; ov.onclick = () => ov.remove(); document.body.appendChild(ov);
+    }
+  });
+
   function addCalcCard(calc, title) {
     CALCS[String(title).toLowerCase()] = calc;
     const box = $('#calcs'); if (box.querySelector('p.mute')) box.innerHTML = '';
@@ -195,7 +284,7 @@
         const sc = K.map(k => ({ k, s: ws.reduce((a, w) => a + (low(k.keys).includes(w) ? 8 : 0) + (low(k.topic).includes(w) ? 8 : 0) + (low(k.text).split(w).length - 1), 0) })).filter(o => o.s > 0).sort((a, b) => b.s - a.s).slice(0, 4);
         if (sc.length) return sc.map(o => ({ topic: o.k.topic, text: o.k.text })); }
       return { topics: K.map(k => ({ topic: k.topic, about: k.keys })), hint: 'вызови с topics: [...] или query' }; },
-    room_calc: i => { const c = MTUI.roomCalc({ room: i.room, L: i.length, W: i.width, H: i.height, E: i.target_lux, fixture: i.fixture && MT.get(i.fixture) ? i.fixture : null,
+    room_calc: i => { ROOMDIMS[String(i.room || '').toLowerCase()] = { L: i.length, W: i.width, H: i.height }; const c = MTUI.roomCalc({ room: i.room, L: i.length, W: i.width, H: i.height, E: i.target_lux, fixture: i.fixture && MT.get(i.fixture) ? i.fixture : null,
       mount: i.mount, cap: i.cap, existing: i.existing_count, source: i.source, lm: i.source_flux, ang: i.source_angle, Ke: i.maintenance_factor, dimmable: i.dimmable });
       addCalcCard(c, i.room); const s = c.summary; if (i.fixture && !MT.get(i.fixture)) s.note = 'светильника нет в каталоге — посчитано по типу установки'; return s; },
     check_kp_zones: i => { const alt = { deep: i.alt_deep || 'DL042-01-RD-W', shallow: i.alt_shallow || 'DL101-GU10-TRS-W' };
@@ -228,12 +317,28 @@
       $('#v3dCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return { shown: true, luminaires: view3d.luminaires, light_sources_rendered: view3d.lights, note: 'посетитель видит интерактивную 3D-сцену справа' };
     },
+    draw_scheme: i => {
+      if (!window.MT_SCHEME) throw new Error('модуль схем не загрузился');
+      if (!i.sheets || !i.sheets.length) throw new Error('нужен хотя бы один лист (sheets)');
+      if (i.stamp && Object.values(i.stamp).some(Boolean)) { try { localStorage.setItem('maytoni_stamp', JSON.stringify(i.stamp)); } catch (e) { } }
+      else { const st = readJ('maytoni_stamp'); if (st) i.stamp = st; }
+      const r = MT_SCHEME.render(i), id = 's' + Date.now().toString(36), all = schemes();
+      const keys = Object.keys(all); while (keys.length > 15) delete all[keys.shift()];
+      all[id] = i; try { localStorage.setItem(SCHKEY, JSON.stringify(all)); } catch (e) { }
+      const d = add('a', `<div class="scheme" data-sch="${id}"></div>`); hydrateSchemes(d);
+      return { shown: true, sheets: r.sheets.map(s => ({ title: s.title, devices: s.devices })), errors: r.errors.length ? r.errors : undefined,
+        note: r.errors.length ? 'есть ошибки — исправь и нарисуй заново' : 'посетитель видит схему в чате и может скачать PDF / PNG' };
+    },
+    scheme_library: i => MT_SCHEME.library({ allow_arlight: !!i.allow_arlight }),
+    tools_state: i => toolsState(i.part),
     kp_get: () => { const p = kp.priced(); return { title: kp.get().title, total_rub: p.total, missing_price: p.missing, rows: p.lines.map(l => ({ room: l.room, article: l.a, name: l.n, qty: l.qty, price: l.p, sum: l.sum })) }; },
-    kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty })), i.title); return TOOLS.kp_get(); },
-    kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty }))); return TOOLS.kp_get(); },
+    kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty })), i.title); syncProject(); return TOOLS.kp_get(); },
+    kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty }))); syncProject(); return TOOLS.kp_get(); },
   };
+  window.MT_TOOLS = TOOLS;   // для тестов
   const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
-    room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП' };
+    room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
+    draw_scheme: 'рисую схему подключения', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах' };
 
   /* ---------- Диалог ---------- */
   function askCode() {
@@ -372,14 +477,24 @@
   MTUI.renderKP($('#kpBox'), { compact: true });
   const t = () => $('#kpTitle').textContent = kp.get().title || 'КП'; kp.on(t); t();
   $('#v3dClose').onclick = () => { if (view3d) view3d.dispose(); view3d = null; $('#v3d').innerHTML = ''; $('#v3dCard').hidden = true; };
-  $('#kpX').onclick = () => kp.exportXlsx(); $('#kpClr').onclick = e => { const b = e.target; if (b.dataset.sure) { kp.clear(); b.textContent = 'Очистить'; delete b.dataset.sure; } else { b.dataset.sure = 1; b.textContent = 'Точно очистить?'; setTimeout(() => { b.textContent = 'Очистить'; delete b.dataset.sure; }, 3000); } };
+  $('#kpX').onclick = () => kp.exportXlsx();
+  $('#kpTools').onclick = e => {
+    const b = e.target, base = 'Открыть в Инструментах';
+    if (!kp.get().rows.length) { b.textContent = 'КП пустое'; setTimeout(() => b.textContent = base, 2000); return; }
+    const old = readJ(PKEY), sig = rows => JSON.stringify(rows.map(r => [r.room, r.a, r.qty]));
+    if (old && old.rows && old.rows.length && sig(old.rows) !== sig(projectFromKP().rows) && !b.dataset.sure) {
+      b.dataset.sure = 1; b.textContent = 'Заменить рабочий вариант? Нажмите ещё раз'; setTimeout(() => { b.textContent = base; delete b.dataset.sure; }, 4000); return; }
+    delete b.dataset.sure; b.textContent = base;
+    syncProject(true);
+    const a = document.createElement('a'); a.href = 'tools.html?from=ai#kp'; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
+  }; $('#kpClr').onclick = e => { const b = e.target; if (b.dataset.sure) { kp.clear(); b.textContent = 'Очистить'; delete b.dataset.sure; } else { b.dataset.sure = 1; b.textContent = 'Точно очистить?'; setTimeout(() => { b.textContent = 'Очистить'; delete b.dataset.sure; }, 3000); } };
   try { const s = JSON.parse(localStorage.getItem(HKEY)); if (s && s.history && s.history.length) { history = s.history; log = s.log || []; } } catch (e) { }
-  welcome(); for (const [k, h] of log) add(k, h, false);
+  welcome(); for (const [k, h] of log) add(k, h, false); hydrateSchemes($('#msgs'));
   $('#status').textContent = 'загружаю каталог…';
   await MT.loadCatalog('data/catalog.json'); kp.refresh(); MTUI.loadPhotometry(); $('#status').textContent = '';
   if (window.HELP) HELP.setTab('assistant');
   if (await claudeReady) {
-    try { const c = JSON.parse(localStorage.getItem(CKEY)); if (c && c.cturns) { cturns = c.cturns; if (!log.length) { log = c.log || []; for (const [k, h] of log) add(k, h, false); } } } catch (e) { }
+    try { const c = JSON.parse(localStorage.getItem(CKEY)); if (c && c.cturns) { cturns = c.cturns; if (!log.length) { log = c.log || []; for (const [k, h] of log) add(k, h, false); hydrateSchemes($('#msgs')); } } } catch (e) { }
     $('#banner').innerHTML = '<div class="note" style="margin-bottom:12px">Ассистент работает через ваш аккаунт Claude: при первом сообщении Claude спросит разрешение.</div>';
   } else if (!API) $('#banner').innerHTML = '<div class="note" style="margin-bottom:12px">На этом адресе ассистент не подключён к нейросети: он работает в версии сайта на Vercel (или укажите адрес прокси в <code>js/config.js</code>). Страница <a href="tools.html">Инструменты</a> работает здесь полностью.</div>';
   else fetch(API + '/health').then(r => r.json()).then(j => { if (j.access_code && !localStorage.getItem('maytoni_code')) askCode(); if (!j.key) $('#banner').innerHTML = '<div class="note" style="margin-bottom:12px">В прокси не задан ключ Claude API.</div>'; })

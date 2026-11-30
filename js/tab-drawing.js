@@ -58,6 +58,7 @@
   /* ---------- загрузка ---------- */
   $('#dPdf').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
+    st.fileName = f.name;
     if (/\.(dwg|dxf)$/i.test(f.name)) { await openDwg(f); return; }
     st.dwg = null;
     setMsg('Читаю PDF…');
