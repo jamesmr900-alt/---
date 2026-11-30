@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611252047">
+<link rel="stylesheet" href="css/app.css?v=202611301049">
 </head>
 <body>
 <header class="top">
@@ -41,13 +41,14 @@
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611252047"></script>
-<script src="js/agent-def.js?v=202611252047"></script>
-<script src="js/engine.js?v=202611252047"></script>
-<script src="js/help.js?v=202611252047"></script>
-<script src="js/help-content.js?v=202611252047"></script>
-<script src="js/ui.js?v=202611252047"></script>
-<script type="module" src="js/viz3d.js?v=202611252047"></script>
+<script src="js/config.js?v=202611301049"></script>
+<script src="js/agent-def.js?v=202611301049"></script>
+<script src="js/eng-kb.js?v=202611301049"></script>
+<script src="js/engine.js?v=202611301049"></script>
+<script src="js/help.js?v=202611301049"></script>
+<script src="js/help-content.js?v=202611301049"></script>
+<script src="js/ui.js?v=202611301049"></script>
+<script type="module" src="js/viz3d.js?v=202611301049"></script>
 <script>
 (async function () {
   'use strict';
@@ -187,6 +188,13 @@
     find_analogs: i => { const r = MT.analogs(i.article, Math.min(i.limit || 8, 20), { sameSeries: i.other_series_only ? false : true });
       return r.base ? { base: short(r.base), type: r.kind, features: r.features, note: r.note || undefined, analogs: r.list.map(o => Object.assign(short(o.item), { exact: o.exact, score: o.score, matches: o.why, critical_differences: o.hard, other_differences: o.soft })) } : { error: 'артикул не найден' }; },
     list_norms: () => MT.NORMS,
+    engineering_guide: i => { const K = window.MT_ENG || [], low = v => String(v || '').toLowerCase();
+      if (i.topics && i.topics.length) { const want = i.topics.map(low), hit = K.filter(k => want.some(w => low(k.topic) === w || low(k.topic).includes(w) || w.includes(low(k.topic))));
+        if (hit.length) return hit.map(k => ({ topic: k.topic, text: k.text })); }
+      if (i.query) { const ws = low(i.query).split(/[\s,;]+/).filter(w => w.length > 1);
+        const sc = K.map(k => ({ k, s: ws.reduce((a, w) => a + (low(k.keys).includes(w) ? 8 : 0) + (low(k.topic).includes(w) ? 8 : 0) + (low(k.text).split(w).length - 1), 0) })).filter(o => o.s > 0).sort((a, b) => b.s - a.s).slice(0, 4);
+        if (sc.length) return sc.map(o => ({ topic: o.k.topic, text: o.k.text })); }
+      return { topics: K.map(k => ({ topic: k.topic, about: k.keys })), hint: 'вызови с topics: [...] или query' }; },
     room_calc: i => { const c = MTUI.roomCalc({ room: i.room, L: i.length, W: i.width, H: i.height, E: i.target_lux, fixture: i.fixture && MT.get(i.fixture) ? i.fixture : null,
       mount: i.mount, cap: i.cap, existing: i.existing_count, source: i.source, lm: i.source_flux, ang: i.source_angle, Ke: i.maintenance_factor, dimmable: i.dimmable });
       addCalcCard(c, i.room); const s = c.summary; if (i.fixture && !MT.get(i.fixture)) s.note = 'светильника нет в каталоге — посчитано по типу установки'; return s; },
@@ -224,7 +232,7 @@
     kp_set: i => { kp.set((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty })), i.title); return TOOLS.kp_get(); },
     kp_add: i => { kp.add((i.rows || []).map(r => ({ room: r.room, a: r.article, qty: r.qty }))); return TOOLS.kp_get(); },
   };
-  const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы',
+  const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП' };
 
   /* ---------- Диалог ---------- */
