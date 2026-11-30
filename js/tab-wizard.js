@@ -58,7 +58,7 @@
     render();
   };
   function render() {
-    const V = KITS.VARIANTS;
+    const V = Object.keys(res);
     let h = '<div class="card"><h3>Варианты</h3><div class="grid g3">' + V.map(t => `<div class="card" style="margin:0;cursor:pointer;${t === cur ? 'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)' : ''}" data-v="${t}"><div class="mute">${t[0].toUpperCase() + t.slice(1)}</div><div class="big">${rub(res[t].total)}</div><div class="mute">${res[t].rows.length} позиций</div></div>`).join('') + '</div>';
     const v = res[cur];
     const active = window.PROJECT && PROJECT.data && PROJECT.data.variant === cur && PROJECT.data._res === res;
@@ -68,6 +68,7 @@
     if (v.calcs.length) h += '<table class="t" style="margin-bottom:10px"><tr><th>Помещение</th><th>Общий свет</th><th class="num">Шт</th><th>Источник</th><th class="num">Норма</th><th class="num">Получится</th><th></th></tr>' +
       v.calcs.map(c => `<tr><td>${esc(c.room)}</td><td>${esc(c.fixture)}</td><td class="num">${c.n}</td><td>${esc(c.src)}</td><td class="num">${c.norm} лк</td><td class="num">${c.E >= c.norm * 0.98 ? '<span class="pill ok">' : '<span class="pill bad">'}${c.E} лк</span></td><td><button class="b ghost sm" data-plan="${esc(c.room)}">в план и 3D</button></td></tr>`).join('') + '</table>';
     h += MTUI.rowsHTML(v.rows, { room: true, group: true, actions: true }) + MTUI.warnHTML(v.notes) + '</div>';
+    if (res[cur] && res[cur].ai) h = `<div class="note" style="margin-bottom:10px">${esc(res[cur].ai)}</div>` + h;
     $('#wOut').innerHTML = h;
     $('#wOut').querySelectorAll('[data-v]').forEach(d => d.onclick = () => { cur = d.dataset.v; render(); });
     $('#wToKp').onclick = () => { PROJECT.set(MTUI.TS.wizard.rooms, v.rows, cur, glob); PROJECT.data._res = res; render(); };
@@ -99,6 +100,21 @@
   }
   $('#wSys').innerHTML = KITS.trackSystems().map(x => `<option${/23мм EXILITY$/.test(x) ? ' selected' : ''}>${esc(x)}</option>`).join('');
   $('#wModels').innerHTML = MT.catalog.filter(x => MT.inPrice(x) && ['встраиваемый', 'накладной', 'потолочный', 'трековый'].includes(MT.kind(x)) && x.g === 'Technical').slice(0, 1500).map(x => `<option value="${esc(x.a)}">${esc((x.n || '').slice(0, 70))}</option>`).join('');
-  window.WIZ = { setRooms(r) { rooms = (r || []).map(x => Object.assign(ROOM(), x)); draw(); } };
+  /** КП от ИИ-ассистента → помещения + вариант «от ассистента» (дальше — «Сделать рабочим вариантом», светорасчёт, план и 3D). */
+  function importAI(d) {
+    if (!d || !d.rows || !d.rows.length) return false;
+    const names = [...new Set(d.rows.map(r => r.room || 'Весь объект'))];
+    rooms = names.map(n => Object.assign(ROOM(), { name: n }, (d.rooms || []).find(r => r.name === n) || {}, { name: n }));
+    draw();
+    const rr = rooms.map(r => ({ name: r.name, L: num(r.L), W: num(r.W), S: num(r.S), H: num(r.H) || 2.75, ceiling: r.ceiling, mount: r.mount, color: r.color, trackLines: r.trackLines, stripLines: r.stripLines }));
+    const rows = d.rows.map(r => { const x = MT.get(r.a); return { room: r.room || 'Весь объект', a: r.a, qty: +r.qty || 1, n: x ? x.n : r.a, p: x ? x.p : 0, note: r.note || '', group: r.group || '' }; });
+    const key = 'от ассистента';
+    res = Object.assign({ [key]: { rows, notes: d.notes || [], calcs: [], total: MT.priceKP(rows).total, ai: `КП ассистента «${d.title || 'КП'}» (${d.at ? new Date(d.at).toLocaleString('ru-RU') : ''}): ${rows.length} поз. Проверьте и нажмите «Сделать рабочим вариантом» — КП попадёт в светорасчёт, план и 3D. Кнопка «Подобрать 3 варианта» пересчитает те же помещения алгоритмом сайта.` } }, res && !res[key] ? res : {});
+    cur = key; glob = { cct: +$('#wCct').value, control: $('#wCtl').value, trackSystem: $('#wSys').value, trackPsu: $('#wPsu').value };
+    MTUI.TS.wizard = { rooms: rr, res };
+    render(); return true;
+  }
+  window.WIZ = { setRooms(r) { rooms = (r || []).map(x => Object.assign(ROOM(), x)); draw(); }, importAI };
+  if (/from=ai/.test(location.search)) { try { const d = JSON.parse(localStorage.getItem('maytoni_ai_kp_v1')); if (d && importAI(d)) setTimeout(() => window.showTab && window.showTab('wiz'), 50); } catch (e) { console.warn(e); } }
   draw();
 })();

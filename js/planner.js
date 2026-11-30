@@ -290,6 +290,13 @@
   }
   /** Трасса трека в плане: линия, Г, П, квадрат — стороны по введённым длинам, вписанные в помещение с отступом 0,6 м. */
   function trackPath(room, p) {
+    const TL = (room.trackLines || []).map(Number).filter(v => v > 0);
+    if (TL.length) {   // отдельные параллельные линии трека (из КП ассистента / track_kit)
+      const m = 0.4, maxY = Math.max(0.5, p.L - 2 * m), n = TL.length, gap = p.W / (n + 1), segs = TL.map((v, i) => { const a = Math.min(v, maxY), x = gap * (i + 1); return [[x, p.L / 2 - a / 2], [x, p.L / 2 + a / 2]]; });
+      const len = segs.reduce((t, [a, b]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
+      const at = d => { for (const [a, b] of segs) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) return [a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l]; d -= l; } return segs[segs.length - 1][1]; };
+      return { segs, len, at };
+    }
     const shape = room.trackShape && room.trackShape !== 'нет' ? room.trackShape : 'линия';
     let sd = String(room.trackSides || room.track || '').split(/[,;\s]+/).map(v => parseFloat(String(v).replace(',', '.'))).filter(v => v > 0);
     if (!sd.length) sd = [p.L * 0.6];
@@ -344,7 +351,7 @@
         const isLine = v.kind === 'strip' || v.kind === 'trackbar';
         if (!isLine && ex.length === v.qty) { ex.forEach(i => { i.a = v.a; i.kind = v.kind; }); continue; }
         const tp = key.startsWith('Трек') ? trackPath(room, p) : null;
-        if (isLine && ex.length && (key !== 'Трек: шинопровод' || ex.length === tp.segs.length)) { ex.forEach(i => { i.a = v.a; }); continue; }
+        if (isLine && ex.length && (key !== 'Трек: шинопровод' || ex.length === tp.segs.length) && (key !== 'Подсветка' || !(room.stripLines || []).length || ex.length === room.stripLines.length)) { ex.forEach(i => { i.a = v.a; }); continue; }
         p.items = p.items.filter(i => !(i.auto && i.gk === key));
         const A = o => p.items.push(Object.assign({ id: p.seq++, auto: true, gk: key, group: key.replace(/^Трек: .*/, 'Трек') }, o));
         if (key === 'Общий свет') MT.layout(v.qty, p.W, p.L).forEach(([xx, yy]) => A({ t: 'lum', a: v.a, kind: v.kind, x: sn(xx), y: sn(yy) }));
@@ -354,6 +361,11 @@
           A({ t: 'furn', type: key === 'Над столом' ? 'table' : 'island', x: sn(p.W / 2), y, w: len, d: 0.9, rot: 0 });
         }
         else if (key === 'Бра') for (let j = 0; j < v.qty; j++) A({ t: 'lum', a: v.a, kind: 'wall', x: sn(p.W * (j + 1) / (v.qty + 1)), y: 0.05 });
+        else if (key === 'Подсветка' && (room.stripLines || []).length) {   // линии подсветки по стенам: верхняя, правая, нижняя, левая…
+          (room.stripLines || []).map(Number).filter(v => v > 0).forEach((sl, j) => { const side = j % 4, off = 0.15 + Math.floor(j / 4) * 0.2;
+            if (side === 0 || side === 2) { const len = Math.min(sl, p.W - 0.3), y = side === 0 ? off : p.L - off; A({ t: 'line', kind: 'strip', a: v.a, x1: sn((p.W - len) / 2), y1: sn(y), x2: sn((p.W + len) / 2), y2: sn(y) }); }
+            else { const len = Math.min(sl, p.L - 0.3), x = side === 1 ? p.W - off : off; A({ t: 'line', kind: 'strip', a: v.a, x1: sn(x), y1: sn((p.L - len) / 2), x2: sn(x), y2: sn((p.L + len) / 2) }); } });
+          }
         else if (key === 'Подсветка') { const len = Math.min(+room.strip || p.W - 0.3, p.W - 0.3); A({ t: 'line', kind: 'strip', a: v.a, x1: sn((p.W - len) / 2), y1: 0.15, x2: sn((p.W + len) / 2), y2: 0.15 }); }
         else if (key === 'Трек: шинопровод') tp.segs.forEach(([a, b]) => A({ t: 'line', kind: 'trackbar', a: v.a, x1: sn(a[0]), y1: sn(a[1]), x2: sn(b[0]), y2: sn(b[1]) }));
         else if (key === 'Трек') for (let j = 0; j < v.qty; j++) { const [xx, yy] = tp.at(tp.len * (j + 0.5) / v.qty); A({ t: 'lum', a: v.a, kind: 'track', x: sn(xx), y: sn(yy) }); }

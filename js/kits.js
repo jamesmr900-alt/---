@@ -229,7 +229,11 @@
     const lens = {}; rails.forEach(x => { const L = Math.round(x.l / 500) * 0.5; if (!lens[L] || lens[L].p > x.p) lens[L] = x; });
     const sizes = Object.keys(lens).map(Number).sort((a, b) => b - a);
     if (!sizes.length) return { error: 'В системе нет шинопроводов' };
-    const runs = (o.runs || []).map(Number).filter(v => v > 0); if (!runs.length) return { error: 'Укажите длины линий трека' };
+    // отдельные линии (не соединённые между собой): lines: [{runs:[м], L, T, X, w}] — у каждой своё питание; без lines — одна линия из runs
+    const lines = (o.lines && o.lines.length ? o.lines : [{ runs: o.runs, L: o.L, T: o.T, X: o.X }])
+      .map(l => ({ runs: (l.runs || (l.length ? [l.length] : [])).map(Number).filter(v => v > 0), L: +l.L || 0, T: +l.T || 0, X: +l.X || 0, w: +l.w || 0, name: l.name || '' })).filter(l => l.runs.length);
+    if (!lines.length) return { error: 'Укажите длины линий трека' };
+    const runs = lines.flatMap(l => l.runs), nL = lines.reduce((t, l) => t + l.L, 0), nT = lines.reduce((t, l) => t + l.T, 0), nX = lines.reduce((t, l) => t + l.X, 0);
     const used = {}; let joins = 0, cut = [];
     runs.forEach(r => { let rem = r, n = 0;
       while (rem > 0.05) { let s;
@@ -240,10 +244,13 @@
       joins += Math.max(0, n - 1); });
     Object.entries(used).forEach(([s, n]) => rows.push(row(lens[s], n, `${s} м`, 'Шинопровод')));
     const total = runs.reduce((a, b) => a + b, 0);
+    lines.forEach(l => { l.len = l.runs.reduce((a, b) => a + b, 0); });
+    // заглушки: если в комплекте шинопровода уже есть заглушки (поле «Комплектующие» прайса) — отдельно не нужны
+    const capsIncluded = Object.keys(used).some(sz => /заглушк/i.test(lens[sz].acc || '')), feedIncluded = Object.keys(used).every(sz => /ввод/i.test(lens[sz].acc || ''));
     const add = (x, n, note, missMsg) => { if (!n) return; if (x) { const pk = packOf(x); rows.push(row(x, Math.ceil(n / pk), pk > 1 ? `${note}: нужно ${n} шт, в упаковке ${pk}` : note, 'Комплектующие')); } else warn.push(missMsg); };
     add(pick(/коннектор\s+прямой|прямой\s+коннектор|соединитель\s+прямой/i, /питани/i), joins, 'стыки шинопровода', 'Прямой коннектор в системе не найден.');
-    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн|(?:45|135)\s*°|радиус|профил|вертикал/i), +o.L || 0, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
-    add(pick(/[тt]-образн/i, /питани/i), +o.T || 0, 'Т-соединения', 'T-коннектор в системе не найден.');
+    add(pick(/l-образн|угловой\s+коннектор|коннектор\s+угловой|угол-соединитель|угловой\s+соединитель/i, /питани|внутренн|(?:45|135)\s*°|радиус|профил|вертикал/i), nL, 'углы 90°', 'L-коннектор (угол) в системе не найден.');
+    add(pick(/[тt]-образн/i, /питани/i), nT, 'Т-соединения', 'T-коннектор в системе не найден.');
     // Exility, Exility X, Levity, Basity: механический коннектор не передаёт питание — к каждому нужен коннектор питания того же вида.
     // Unity, Trinity, Axity: коннектор сразу и механический, и питания (2 в 1) — ничего не добавляем.
     const sepPower = !/UNITY|TRINITY|AXITY/i.test(o.system) && parts.some(x => /коннектор\s+питани|коннектор\s+питани/i.test(nameOf(x)) && !/ввод/i.test(nameOf(x)));
@@ -254,13 +261,10 @@
       const pcFlex = (re, not) => { const all = parts.filter(x => ['комплектующие', 'аксессуар'].includes(MT.kind(x)) && re.test(nameOf(x)) && !/ввод|радиус/i.test(nameOf(x)) && !(not && not.test(nameOf(x))));
         const f = byColor(all.filter(x => /гибк/i.test(nameOf(x)))); return pickTier(f.length && f.some(x => colorOk(x, col)) ? f : byColor(all), 'бюджет'); };
       add(pc(/коннектор\s+питания\s+прям|прям[а-я]*\s+коннектор\s+питания/i), joins, 'питание через стык (к каждому прямому коннектору)', 'Прямой коннектор питания в системе не найден — без него соседний отрезок шинопровода не получит питание.');
-      add(pcFlex(/коннектор\s+питания\s+углов|углов[а-я]*\s+коннектор\s+питания/i, /внутренн/i), +o.L || 0, 'питание через угол (к каждому угловому коннектору)', 'Угловой коннектор питания в системе не найден — проверьте, как передать питание через угол.');
-      add(pc(/коннектор\s+питания\s+[тt]-?\s*образн|[тt]-?\s*образн[а-я]*\s+коннектор\s+питания/i), +o.T || 0, 'питание через Т-соединение', 'Т-образный коннектор питания в системе не найден.');
+      add(pcFlex(/коннектор\s+питания\s+углов|углов[а-я]*\s+коннектор\s+питания/i, /внутренн/i), nL, 'питание через угол (к каждому угловому коннектору)', 'Угловой коннектор питания в системе не найден — проверьте, как передать питание через угол.');
+      add(pc(/коннектор\s+питания\s+[тt]-?\s*образн|[тt]-?\s*образн[а-я]*\s+коннектор\s+питания/i), nT, 'питание через Т-соединение', 'Т-образный коннектор питания в системе не найден.');
     }
-    add(pick(/[хx]-образн/i, /питани/i), +o.X || 0, 'X-соединения', 'X-коннектор в системе не найден.');
-    const feed = pick(/ввод\s+питани|токоподвод/i, /профил/i) || pick(/коннектор\s+питани/i, /профил|углов|прям|[тt]-?\s*образн/i); add(feed, 1, 'подключение к сети', 'Ввод питания в системе не найден — проверьте.');
-    const ends = Math.max(0, 2 * runs.length - 2 * (+o.L || 0) - 3 * (+o.T || 0) - 4 * (+o.X || 0) - (feed ? 1 : 0));
-    add(pick(/заглуш/i, /профил/i), ends, 'свободные концы', 'Заглушки в системе не найдены — проверьте.');
+    add(pick(/[хx]-образн/i, /питани/i), nX, 'X-соединения', 'X-коннектор в системе не найден.');
     if (o.mount === 'подвесной') add(pick(/подвес|трос/i, /светильник|заглуш|коннектор/i, ['комплектующие', 'аксессуар', 'подвесной']), runs.reduce((t, r) => t + Math.ceil(r / 1.5) + 1, 0), 'подвес каждые ~1,5 м', 'Подвесы в системе не найдены.');
     if (o.mount === 'натяжной') { const pr = parts.filter(x => MT.kind(x) === 'профиль' && /натяжн/i.test(nameOf(x)));
       if (pr.length) { const p = pickTier(pr, 'бюджет'); rows.push(row(p, runs.reduce((t, r) => t + Math.ceil(r / (p.l / 1000 || 2)), 0), 'профиль для натяжного потолка', 'Комплектующие')); }
@@ -276,35 +280,57 @@
       if (o.auto.w) { const best = Math.min(...fx.map(x => Math.abs((x.w || 0) - o.auto.w))); fx = fx.filter(x => Math.abs((x.w || 0) - o.auto.w) <= best + 2); }
       const x = pickTier(fx, tier); if (x) { rows.push(row(x, o.auto.count, 'подобран автоматически', 'Светильники')); fixW += (x.w || 0) * o.auto.count; } else warn.push('Трековый светильник с такими параметрами не найден.');
     }
-    // питание низковольтных систем (48 В: Exility, Exility X; 24 В: Levity, Flarity, Arity и др.): блоки по мощности светильников
+    // питание: низковольтные системы (48 В: Exility, Exility X; 24 В: Levity, Flarity, Arity…) — встраиваемый блок на КАЖДУЮ линию
+    // (без ввода питания) или ввод питания на каждую линию + выносные блоки (один блок может питать несколько линий, если хватает мощности)
     const V = sysVolt(o.system, parts);
-    if (V && fixW > 0) {
+    const lineW = l => l.w || (fixW && total ? fixW * l.len / total : 0);   // мощность линии: задана или пропорционально длине
+    let mode = 'сеть';
+    if (V) {
       const psV = x => +((nameOf(x).match(/(\d{2})\s*В(?!т)/) || String(x.c || '').match(/(\d{2})\s*В/) || [])[1] || 0);
       const proto = x => /dali|zigbee|smart|wi-?fi|\brf\b|triac|-DD|-DS|диммир/i.test(x.a + ' ' + nameOf(x));
       const only = BUILTIN_ONLY.find(([re]) => re.test(o.system));
-      const builtIn = only ? only[1].map(a => MT.get(a)).filter(x => x && MT.inPrice(x))
+      let builtIn = only ? only[1].map(a => MT.get(a)).filter(x => x && MT.inPrice(x))
         : all().filter(x => MT.kind(x) === 'блок питания' && psV(x) === V && /встраив/i.test(nameOf(x)) && String(x.comp || '').split(/;\s*/).includes(o.system) && !/аварийн/i.test(nameOf(x)) && !RETIRED.test(x.a));
-      const remote = all().filter(x => MT.kind(x) === 'блок питания' && psV(x) === V && !proto(x) && !RETIRED.test(x.a) && !/встраив|аварийн|[A-Z][a-z]+ity\b/i.test(nameOf(x)) && (o.wet ? true : !/IP\s*6\d/.test(nameOf(x))));
-      const mode = o.psu && o.psu !== 'авто' ? o.psu : (builtIn.length && o.mount !== 'подвесной' ? 'встраиваемый' : 'выносной');
-      let ps = mode === 'встраиваемый' ? builtIn : remote;
-      if (!ps.length) { ps = mode === 'встраиваемый' ? remote : builtIn; if (ps.length) warn.push(mode === 'встраиваемый' ? `Встраиваемого в шинопровод блока ${V} В для системы нет — взят выносной.` : `Выносного блока ${V} В без протокола не нашлось — взят встраиваемый.`); }
-      if ((ps === builtIn || mode === 'встраиваемый') && !only) {   // протокол управления встроенного блока — как было (кроме Exility: универсальные блоки при любом управлении)
-        const pr = o.protocol, byP = pr === 'DALI' ? ps.filter(x => /dali|-DD/i.test(x.a + nameOf(x))) : pr === 'Zigbee' ? ps.filter(x => /smart|-DS/i.test(x.a + nameOf(x))) : ps.filter(x => !proto(x)); if (byP.length) ps = byP; }
-      const pc = ps.filter(x => colorOk(x, col)); if (pc.length) ps = pc;
-      const need = fixW * 1.2, ws = ps.map(x => x.w || 0).filter(Boolean);
-      if (ws.length) {
-        const maxW = Math.max(...ws), n = Math.ceil(need / maxW), per = need / n, fit = ps.filter(x => (x.w || 0) >= per);
-        const p = pickTier(fit.filter(x => x.w <= Math.min(...fit.map(v => v.w)) * 1.5), 'бюджет') || pickTier(fit, 'бюджет');
-        rows.push(row(p, n, `${mode === 'встраиваемый' ? 'встраиваемый в шинопровод' : 'выносной'} ${V} В: светильники ${Math.round(fixW)} Вт ×1,2 = ${Math.round(need)} Вт${n > 1 ? `, ${n} блока по ≤${Math.round(per)} Вт` : ''}`, 'Питание'));
-        if (mode === 'встраиваемый' && n > 1) warn.push(`Встраиваемые блоки: ${n} шт — каждый питает свой участок шинопровода; разделите светильники между ними поровну (не более ${p.w} Вт на блок).`);
-        if (mode === 'выносной') warn.push(`Выносной блок ${V} В ставится в доступном месте (ниша, шкаф) и подключается к вводу питания шинопровода.`);
-      } else warn.push(`Блок питания ${V} В для системы подберите вручную.`);
-    } else if (V && !fixW) warn.push(`Система ${V} В: блок питания рассчитается, когда будут выбраны светильники.`);
+      let remote = all().filter(x => MT.kind(x) === 'блок питания' && psV(x) === V && !proto(x) && !RETIRED.test(x.a) && !/встраив|аварийн|[A-Z][a-z]+ity\b/i.test(nameOf(x)) && (o.wet ? true : !/IP\s*6\d/.test(nameOf(x))));
+      mode = o.psu && o.psu !== 'авто' ? o.psu : (builtIn.length && o.mount !== 'подвесной' ? 'встраиваемый' : 'выносной');
+      if (mode === 'встраиваемый' && !builtIn.length) { mode = 'выносной'; warn.push(`Встраиваемого в шинопровод блока ${V} В для системы нет — ввод питания и выносной блок.`); }
+      if (mode === 'выносной' && !remote.length && builtIn.length) { mode = 'встраиваемый'; warn.push(`Выносного блока ${V} В без протокола не нашлось — встраиваемые блоки.`); }
+      if (mode === 'встраиваемый' && !only) { const pr = o.protocol, byP = pr === 'DALI' ? builtIn.filter(x => /dali|-DD/i.test(x.a + nameOf(x))) : pr === 'Zigbee' ? builtIn.filter(x => /smart|-DS/i.test(x.a + nameOf(x))) : builtIn.filter(x => !proto(x)); if (byP.length) builtIn = byP; }
+      { const c1 = builtIn.filter(x => colorOk(x, col)); if (c1.length) builtIn = c1; const c2 = remote.filter(x => colorOk(x, col)); if (c2.length) remote = c2; }
+      if (!fixW) warn.push(`Система ${V} В: мощность блоков рассчитается, когда будут выбраны светильники${mode === 'встраиваемый' ? ' (сейчас — минимальный блок на линию)' : ''}.`);
+      if (mode === 'встраиваемый') {
+        const byW = builtIn.slice().sort((a, b) => a.w - b.w || a.p - b.p), maxW = byW.length ? byW[byW.length - 1].w : 0, cnt = new Map(), det = [];
+        lines.forEach((l, i) => { const need = lineW(l) * 1.2; let n = 1, p = byW.find(x => x.w >= need);
+          if (!p) { n = Math.ceil(need / maxW); p = byW.find(x => x.w >= need / n) || byW[byW.length - 1]; warn.push(`Линия ${l.name || i + 1} (${l.len} м, ≈${Math.round(lineW(l))} Вт): больше одного встраиваемого блока — ${n} шт; разделите линию на ${n} участка по питанию (между участками — механический коннектор без коннектора питания).`); }
+          cnt.set(p.a, (cnt.get(p.a) || 0) + n); det.push(`${l.name || 'линия ' + (i + 1)} ${l.len} м ≈${Math.round(lineW(l))} Вт → ${n > 1 ? n + '×' : ''}${p.w} Вт`); });
+        for (const [a, n] of cnt) rows.push(row(MT.get(a), n, `встраиваемый в шинопровод ${V} В — по одному на каждую отдельную линию: ${det.join('; ')}`, 'Питание'));
+        warn.push(`Встраиваемые блоки: на каждую отдельную (не соединённую с другими) линию шинопровода — свой блок, ввод питания не нужен. Линий: ${lines.length}.`);
+      } else {
+        const need = fixW * 1.2, ws = remote.map(x => x.w || 0).filter(Boolean);
+        if (ws.length && need > 0) {
+          const maxW = Math.max(...ws), n = Math.ceil(need / maxW), per = need / n, fit = remote.filter(x => (x.w || 0) >= per);
+          const p = pickTier(fit.filter(x => x.w <= Math.min(...fit.map(v => v.w)) * 1.5), 'бюджет') || pickTier(fit, 'бюджет');
+          rows.push(row(p, n, `выносной ${V} В: светильники ${Math.round(fixW)} Вт ×1,2 = ${Math.round(need)} Вт${n > 1 ? `, ${n} блока по ≤${Math.round(per)} Вт` : ''}; один блок может питать несколько линий через их вводы`, 'Питание'));
+          warn.push(`Выносной блок ${V} В ставится в доступном месте (ниша, шкаф); к каждой отдельной линии — свой ввод питания (${lines.length} шт).`);
+        } else if (!ws.length) warn.push(`Блок питания ${V} В для системы подберите вручную.`);
+      }
+      // ограничения Exility: ≤ 20 м и ≤ 400 Вт на одну соединённую систему
+      if (/EXILITY/i.test(o.system)) lines.forEach((l, i) => { if (l.len > 20) warn.push(`Линия ${l.name || i + 1}: ${l.len} м > 20 м — нужен второй ввод питания / второй блок.`); if (lineW(l) > 400) warn.push(`Линия ${l.name || i + 1}: ≈${Math.round(lineW(l))} Вт > 400 Вт на одну систему — разделите по питанию.`); });
+    }
+    // ввод питания — на каждую отдельную линию, если нет встраиваемого блока (для 230 В — всегда)
+    let feedN = 0;
+    if (feedIncluded && mode !== 'встраиваемый') warn.push('Ввод питания отдельно не нужен: он в комплекте с каждым шинопроводом.');
+    else if (mode !== 'встраиваемый') { const feed = pick(/ввод\s+питани|токоподвод/i, /профил|блок/i) || pick(/коннектор\s+питани/i, /профил|углов|прям|[тt]-?\s*образн/i);
+      feedN = feed ? lines.length : 0; add(feed, lines.length, `подключение к сети — по одному на каждую отдельную линию (${lines.length})`, 'Ввод питания в системе не найден — проверьте.'); }
+    // заглушки
+    const ends = Math.max(0, lines.reduce((t, l) => t + 2 * l.runs.length - 2 * l.L - 3 * l.T - 4 * l.X, 0) - feedN);
+    if (capsIncluded) { if (ends) warn.push('Заглушки отдельно не нужны: они идут в комплекте с каждым шинопроводом.'); }
+    else add(pick(/заглуш/i, /профил/i), ends, 'свободные концы', 'Заглушки в системе не найдены — проверьте.');
     if (cut.length) warn.push('Подрезка шинопровода: ' + cut.join('; ') + '.');
     const miss = [...new Set(colorMiss.filter(x => rows.some(r => r.a === x.a)).map(x => `${x.a} (${x.col || 'без цвета'})`))];
     if (miss.length) warn.push(`В цвет «${col}» нет: ${miss.join(', ')} — взят нейтральный/доступный цвет (обычно скрыт внутри шинопровода).`);
     warn.push('Проверьте по каталогу системы: способ крепления к потолку, тип ввода питания и совместимость с выбранными светильниками.');
-    return { rows: rows.map(r => Object.assign(r, { room })), warn, info: { total, joins, ends, fixW: Math.round(fixW), volt: V || 230, color: col } };
+    return { rows: rows.map(r => Object.assign(r, { room })), warn, info: { feed_in_rail: feedIncluded, total, lines: lines.length, joins, ends, fixW: Math.round(fixW), volt: V || 230, color: col, psu: mode, caps_in_rail: capsIncluded } };
   }
 
 
@@ -396,19 +422,27 @@
           W(room, 'warn', `${v.x.a}: модуль — только для встраиваемых светильников, в накладные и подвесные нужна лампа`); });
       // лента и блоки питания
       const strips = items.filter(v => MT.kind(v.x) === 'лента' && /светодиодная лента/i.test(nameOf(v.x)));
-      const psus = items.filter(v => MT.kind(v.x) === 'блок питания');
+      const psus = items.filter(v => MT.kind(v.x) === 'блок питания' && !/встраив[а-я]* Exility|встраиваем[а-я]* в шинопровод/i.test(nameOf(v.x)) && !/ity\b/i.test(v.x.c || '') && !(/(48|24)\s*В/.test(nameOf(v.x)) && /встраив/i.test(nameOf(v.x))));   // блоки трека не в счёт
       if (strips.length) {
         const P = strips.reduce((t, v) => t + (v.x.w || 0) * (v.x.l || 5000) / 1000 * v.r.qty, 0), Pp = psus.reduce((t, v) => t + (v.x.w || 0) * v.r.qty, 0);
         const sv = new Set(strips.map(v => (MT.features(v.x).volt || {}).lo)), pv = new Set(psus.map(v => (MT.features(v.x).volt || {}).lo));
         if (!psus.length && ![...sv].some(v => v >= 200)) W(room, 'error', `Лента без блока питания (≈${Math.round(P)} Вт, если вся катушка в работе)`);
-        else if (Pp && Pp < P * 1.1) W(room, Pp < P * 0.5 ? 'warn' : 'info', `Блоки питания ${Math.round(Pp)} Вт < лента ≈${Math.round(P)} Вт (при полной длине катушек) — проверьте фактическую длину и запас 20–30%`);
+        else if (Pp && Pp < P * 1.1) W(room, 'info', `Блоки питания ${Math.round(Pp)} Вт < лента ≈${Math.round(P)} Вт (при полной длине катушек) — проверьте фактическую длину и запас 20–30%`);
         [...sv].forEach(v => { if (psus.length && v < 200 && !pv.has(v)) W(room, 'error', `Лента ${v} В, а блоки питания ${[...pv].join('/')} В`); });
       }
       // трек
       const rails = items.filter(v => MT.kind(v.x) === 'шинопровод'), tfx = items.filter(v => ['трековый', 'трековый подвесной'].includes(MT.kind(v.x)));
       const sys = new Set(rails.map(v => v.x.c));
       tfx.forEach(v => { if (sys.size && !sys.has(v.x.c)) W(room, 'error', `${v.x.a}: светильник системы «${v.x.c}», а шинопровод — «${[...sys].join(', ')}»`); });
-      if (rails.length && !items.some(v => /ввод\s+питани|коннектор\s+питани|токоподвод/i.test(nameOf(v.x)))) W(room, 'warn', 'Шинопровод без ввода питания');
+      const builtPsu = items.filter(v => MT.kind(v.x) === 'блок питания' && /встраив/i.test(nameOf(v.x)) && /ity\b|шинопровод/i.test(nameOf(v.x) + ' ' + (v.x.comp || '')));
+      const feeds = items.filter(v => /ввод\s+питани|токоподвод/i.test(nameOf(v.x)));
+      if (rails.length && !feeds.length && !builtPsu.length && !rails.every(v => /ввод/i.test(v.x.acc || ''))) W(room, 'warn', 'Шинопровод без питания: нужен встраиваемый блок на каждую линию или ввод питания (+ выносной блок)');
+      if (builtPsu.length && feeds.length) W(room, 'warn', `И встраиваемые блоки (${builtPsu.reduce((t, v) => t + v.r.qty, 0)} шт), и вводы питания (${feeds.reduce((t, v) => t + v.r.qty, 0)} шт): нужно что-то одно — встраиваемый блок на каждую отдельную линию ЛИБО ввод на каждую линию + выносной блок`);
+      { const caps = items.filter(v => /заглушк/i.test(nameOf(v.x)) && rails.some(rv => rv.x.c === v.x.c && /заглушк/i.test(rv.x.acc || '')) && !/профил/i.test(nameOf(v.x)));
+        caps.forEach(v => W(room, 'info', `${v.x.a}: заглушки уже в комплекте шинопровода (${rails[0].x.acc}) — отдельно не нужны`)); }
+      { const joinsC = items.filter(v => /коннектор\s+прям/i.test(nameOf(v.x)) && !/питани/i.test(nameOf(v.x))).reduce((t, v) => t + v.r.qty * (+(nameOf(v.x).match(/(\d)\s*шт/) || [0, 1])[1]), 0),
+          pcs = items.filter(v => /коннектор\s+питания\s+прям/i.test(nameOf(v.x))).reduce((t, v) => t + v.r.qty, 0);
+        if (joinsC && /EXILITY|LEVITY|BASITY/i.test(rails[0] ? rails[0].x.c : '') && pcs < joinsC - 1) W(room, 'warn', `Exility: к каждому прямому коннектору нужен коннектор питания — прямых коннекторов ≈${joinsC} шт, коннекторов питания ${pcs}`); }
       if (tfx.length && !rails.length) W(room, 'info', 'Трековые светильники без шинопровода в этом помещении');
       // протоколы
       const ctl = items.filter(v => ['диммер', 'контроллер', 'блок питания', 'драйвер', 'датчик', 'панель управления'].includes(MT.kind(v.x)));
