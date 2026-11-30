@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611301316">
+<link rel="stylesheet" href="css/app.css?v=202611301348">
 </head>
 <body>
 <header class="top">
@@ -41,18 +41,18 @@
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611301316"></script>
-<script src="js/agent-def.js?v=202611301316"></script>
-<script src="js/eng-kb.js?v=202611301316"></script>
-<script src="js/engine.js?v=202611301316"></script>
-<script src="js/kits.js?v=202611301316"></script>
-<script src="js/devices-lib.js?v=202611301316"></script>
-<script src="js/scheme.js?v=202611301316"></script>
-<script src="js/help.js?v=202611301316"></script>
-<script src="js/help-content.js?v=202611301316"></script>
-<script src="js/ui.js?v=202611301316"></script>
-<script src="js/docs.js?v=202611301316"></script>
-<script type="module" src="js/viz3d.js?v=202611301316"></script>
+<script src="js/config.js?v=202611301348"></script>
+<script src="js/agent-def.js?v=202611301348"></script>
+<script src="js/eng-kb.js?v=202611301348"></script>
+<script src="js/engine.js?v=202611301348"></script>
+<script src="js/kits.js?v=202611301348"></script>
+<script src="js/devices-lib.js?v=202611301348"></script>
+<script src="js/scheme.js?v=202611301348"></script>
+<script src="js/help.js?v=202611301348"></script>
+<script src="js/help-content.js?v=202611301348"></script>
+<script src="js/ui.js?v=202611301348"></script>
+<script src="js/docs.js?v=202611301348"></script>
+<script type="module" src="js/viz3d.js?v=202611301348"></script>
 <script>
 (async function () {
   'use strict';
@@ -227,7 +227,7 @@
     const cv = document.createElement('canvas'); cv.width = C * TW; cv.height = R * TH; const g = cv.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
     await Promise.all(tiles.map((t, k) => new Promise(ok => {
-      const x0 = (k % C) * TW, y0 = Math.floor(k / C) * TH, u = MT.imgOf(t.x);
+      const x0 = (k % C) * TW, y0 = Math.floor(k / C) * TH, u = MT.imgOf(t.x, { canvas: true });
       g.fillStyle = '#111'; g.font = 'bold 13px Arial'; g.fillText(t.label.slice(0, 24), x0 + 6, y0 + 16);
       g.strokeStyle = '#ddd'; g.strokeRect(x0 + 1, y0 + 1, TW - 2, TH - 2);
       if (!u) return ok();
@@ -368,21 +368,38 @@
     decor_lookup: async i => {
       const KIND = { 'люстра': 'подвесной', 'подвес': 'подвесной', 'бра': 'настенный', 'торшер': 'напольный', 'настольная': 'настольный' };
       const kind = KIND[i.kind] || i.kind;
-      let L = MT.catalog.filter(x => MT.inPrice(x) && ['Decor', 'Technical', 'Outdoor'].includes(x.g) && x.i && (!kind || MT.kind(x) === kind));
-      if (i.query) { const ws = String(i.query).toLowerCase().split(/\s+/).filter(Boolean); const f = L.filter(x => ws.every(w => ((x.n || '') + ' ' + (x.se || '') + ' ' + (x.c || '') + ' ' + x.a).toLowerCase().includes(w))); if (f.length) L = f; }
+      await MT.loadMedia();
+      let L = MT.catalog.filter(x => (MT.inPrice(x) && ['Decor', 'Technical', 'Outdoor'].includes(x.g) || (i.freya !== false && /^FR/.test(x.a) && x.n)) && (x.i || x.mi) && (!kind || MT.kind(x) === kind) && !/шинопровод|трек|accessor|аксессуар|комплектующ|подвес\s+(для|тросов)|заглушк|коннектор/i.test((x.n || '') + ' ' + (x.se || '') + ' ' + (x.t || '')));
+      if (i.query) { const ws = String(i.query).toLowerCase().split(/\s+/).filter(Boolean); const f = L.filter(x => ws.every(w => ((x.n || '') + ' ' + (x.se || '') + ' ' + ((MT.mediaOf(x.a) || {}).s || '') + ' ' + (x.c || '') + ' ' + x.a).toLowerCase().includes(w))); if (f.length) L = f; }
       const want = i.color ? String(i.color).toLowerCase().slice(0, 4) : '';
       if (i.diameter_mm && i.diameter_mm.length) { const [a, b] = i.diameter_mm; const f = L.filter(x => { const d = x.dm || x.wd || x.l; return !d || (d >= (a || 0) * 0.8 && d <= (b || 1e9) * 1.2); }); if (f.length > 5) L = f; }
       // по одной позиции на серию (в нужном цвете, если есть) — варианты перечислены текстом
       const bySer = new Map();
-      for (const x of L) { const k = (x.se || x.n || x.a) + '|' + MT.kind(x); if (!bySer.has(k)) bySer.set(k, []); bySer.get(k).push(x); }
+      for (const x of L) { const k = (x.se || (MT.mediaOf(x.a) || {}).s || x.n || x.a) + '|' + MT.kind(x); if (!bySer.has(k)) bySer.set(k, []); bySer.get(k).push(x); }
       let groups = [...bySer.values()].map(g => { const c = want ? g.filter(x => String(x.col || '').toLowerCase().includes(want)) : []; return { rep: (c.length ? c : g).slice().sort((a, b) => a.p - b.p)[0], all: g, colorHit: !!c.length }; });
       if (want) groups.sort((a, b) => b.colorHit - a.colorHit);
       const ex = new Set((i.exclude_series || []).map(s => String(s).toLowerCase())); groups = groups.filter(g => !ex.has(String(g.rep.se || '').toLowerCase()));
       const per = Math.min(i.per_page || 30, 36), page = Math.max(1, i.page || 1), pages = Math.ceil(groups.length / per), part = groups.slice((page - 1) * per, page * per);
-      const list = part.map((g, n) => ({ n: (page - 1) * per + n + 1, article: g.rep.a, series: g.rep.se, name: g.rep.n, price: g.rep.p,
+      const list = part.map((g, n) => ({ n: (page - 1) * per + n + 1, article: g.rep.a, series: g.rep.se || (MT.mediaOf(g.rep.a) || {}).s, name: g.rep.n, price: g.rep.p || 'нет в прайсе (Freya — проверить наличие и цену)',
         variants: g.all.length > 1 ? g.all.slice(0, 12).map(x => `${x.a} ${x.col || ''}${x.dm ? ' Ø' + x.dm : ''}${x.w ? ' ' + x.w + 'Вт' : ''}`).join('; ') : undefined }));
-      const sheet = await photoSheet(part.map((g, n) => ({ x: g.rep, label: `#${(page - 1) * per + n + 1} ${g.rep.se || g.rep.a}` })));
+      const sheet = await photoSheet(part.map((g, n) => ({ x: g.rep, label: `#${(page - 1) * per + n + 1} ${g.rep.se || (MT.mediaOf(g.rep.a) || {}).s || g.rep.a}` })));
       return { __blocks: [{ type: 'text', text: JSON.stringify({ kind, found_series: groups.length, page, pages, items: list, hint: 'смотри картинку: номера на плитках = n в списке; следующая страница — page+1' }) }].concat(sheet ? [sheet] : []) };
+    },
+    product_media: async i => {
+      await MT.loadMedia(); const out = [];
+      for (const a of (i.articles || []).slice(0, 30)) {
+        const m = MT.mediaOf(a), x = MT.get(a); if (!m) { out.push({ article: a, note: 'в медиабанке нет' }); continue; }
+        const r = { article: a, name: m.n || (x && x.n), brand: m.b, series: m.s, photo: MT.mediaUrl(m.p, 'high'), gallery: (m.g || []).map(g => MT.mediaUrl(g, 'low')), drawing: MT.mediaUrl(m.d, 'low'),
+          ies: (m.ies || []).map(p => MT.mediaUrl(p, 'raw')), ldt: (m.ldt || []).map(p => MT.mediaUrl(p, 'raw')), model_3ds_max: m.mx ? { url: MT.mediaUrl(m.mx[0], 'raw'), mb: +(m.mx[1] / 1e6).toFixed(1) } : undefined,
+          model_sketchup: m.skp ? { url: MT.mediaUrl(m.skp[0], 'raw'), mb: +(m.skp[1] / 1e6).toFixed(1) } : undefined, instruction_pdf: MT.mediaUrl(m.pdf, 'raw'), video_360: MT.mediaUrl(m.v, 'raw') };
+        // фотометрия из медиабанка → в библиотеку КСС (точнее светорасчёт)
+        if (i.load_photometry !== false && x && !MT.photometryFor(x.a)) {
+          const f = (m.ldt || [])[0] || (m.ies || [])[0], u = f && MT.viaProxy(MT.mediaUrl(f, 'raw'));
+          if (u) try { const t = await (await fetch(u)).text(), ph = MT.parsePhotometry(t, f); MT.addPhotometry(x.a, ph, 'media.maytoni.ru'); r.photometry_loaded = true; } catch (e) { r.photometry_loaded = false; }
+        }
+        out.push(r);
+      }
+      return { items: out, note: 'ссылки можно давать посетителю: 3D-модели (3ds Max / SketchUp), IES/LDT, чертежи, инструкции' };
     },
     show_photos: async i => {
       const items = (i.articles || []).slice(0, 36).map(a => MT.get(a)).filter(Boolean);
@@ -410,7 +427,7 @@
   window.MT_TOOLS = TOOLS;   // для тестов
   const TOOL_LABEL = { search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
-    draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах' };
+    draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах' };
 
   /* ---------- Диалог ---------- */
   function askCode() {

@@ -39,6 +39,7 @@
       XLSX.writeFile(wb, fn);
     },
   };
+  window.addEventListener('mt-media', () => subs.forEach(f => f(KP)));   // фото из медиабанка подгрузились — перерисовать КП
   window.addEventListener('storage', e => { if (e.key === KEY) { KP = kpLoad(); subs.forEach(f => f(KP)); } });
 
   /** Таблица КП с редактированием. */
@@ -157,7 +158,8 @@
 
 
   /* ---------- Фото и таблица результата (подбор, комплекты) ---------- */
-  const img = (x, sz = 44) => { const u = x && MT.imgOf(x); return u ? `<img src="${u}" alt="" loading="lazy" width="${sz}" height="${sz}" style="object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line)" onerror="this.style.visibility='hidden'">` : ''; };
+  const img = (x, sz = 44) => { const u = x && MT.imgOf(x), fb = x && x.i ? 'data/img/' + String(x.a).replace(/[^A-Za-z0-9._-]/g, '_') + '.jpg' : '';
+    return u ? `<img src="${u}" alt="" loading="lazy" width="${sz}" height="${sz}" style="object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line)" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=${fb ? `'${fb}'` : 'this.src+\'?r=1\''}}else this.style.visibility='hidden'">` : ''; };
   /** rows: [{room?, a, qty, note?, group?}] → таблица с фото, ценами и итогом. */
   function rowsHTML(rows, opts = {}) {
     if (!rows || !rows.length) return '<p class="mute">Нет позиций.</p>';

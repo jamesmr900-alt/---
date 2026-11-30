@@ -16,7 +16,7 @@
   }
   const photoCache = {};
   async function photo(x) {
-    const u = x && MT.imgOf(x); if (!u) return null; if (u in photoCache) return photoCache[u];
+    const u = x && MT.imgOf(x, { canvas: true }); if (!u) return null; if (u in photoCache) return photoCache[u];
     try { const r = await fetch(u); if (!r.ok) throw 0; const bl = await r.blob(); photoCache[u] = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(bl); }); }
     catch (e) { photoCache[u] = null; }
     return photoCache[u];

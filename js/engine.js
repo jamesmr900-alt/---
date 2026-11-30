@@ -12,10 +12,35 @@
   function setCatalog(list) { CAT = list; BY = {}; for (const x of list) BY[x.a.toUpperCase()] = x; return CAT.length; }
   /** Добавить позиции другого каталога (например, ЭУИ Voltum) — для названий в КП; в подбор светильников не попадают. */
   function addItems(list) { for (const x of list) { const k = x.a.toUpperCase(); if (!BY[k]) BY[k] = x; } }
-  async function loadCatalog(url) { const r = await fetch(url || 'data/catalog.json'); return setCatalog(await r.json()); }
+  async function loadCatalog(url) { const r = await fetch(url || 'data/catalog.json'); const n = setCatalog(await r.json());
+    loadMedia().then(() => { try { root.dispatchEvent(new Event('mt-media')); } catch (e) { } }); return n; }
   const get = a => BY[String(a || '').trim().toUpperCase()] || null;
   const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
-  const imgOf = x => x && x.i ? (window.MT_IMG_BASE || '') + 'data/img/' + String(x.a).replace(/[^A-Za-z0-9._-]/g, '_') + '.jpg' : null;
+  /* Фото: медиабанк Maytoni (media.maytoni.ru, индекс data/media/index.json) или локальные миниатюры data/img.
+     Для <img> — прямая ссылка; для canvas/PDF (нужен CORS) — через прокси /api/media на сайте, локально — data/img. */
+  const MEDIA_HOST = 'https://media.maytoni.ru/';
+  let MEDIA = null, mediaP = null;
+  const localImg = x => x && x.i ? (root.MT_IMG_BASE || '') + 'data/img/' + String(x.a).replace(/[^A-Za-z0-9._-]/g, '_') + '.jpg' : null;
+  const hosted = () => typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[::1\])/.test(location.hostname) && !/github\.io$/.test(location.hostname);
+  const mediaOf = a => MEDIA && a ? MEDIA[a] || MEDIA[String(a).toUpperCase()] || null : null;
+  const mediaUrl = (path, size) => path ? (size === 'raw' ? MEDIA_HOST + 'raw/' : MEDIA_HOST + (size || 'thumb') + '/') + path : null;
+  const viaProxy = u => u && hosted() ? '/api/media?u=' + encodeURIComponent(u) : null;
+  function loadMedia() {
+    if (!mediaP) mediaP = fetch((root.MT_IMG_BASE || '') + 'data/media/index.json' + (root.ASSET_V ? '?v=' + root.ASSET_V : '')).then(r => r.ok ? r.json() : {}).then(j => {
+      MEDIA = j || {};
+      for (const x of CAT) { const m = MEDIA[x.a]; if (m) { if (!x.n && m.n) x.n = m.n; if (m.p) x.mi = 1; } }   // названия Freya и др. из медиабанка
+      // Freya, которых нет в каталоге: добавить (без цены) — для подбора по фото
+      const add = []; for (const a in MEDIA) { const m = MEDIA[a]; if (m.b === 'Freya' && m.p && !get(a)) add.push({ a, n: m.n, se: m.s, g: 'Catalog', st: 'нет в прайсе 2026', mi: 1 }); }
+      if (add.length) addItems(add);
+      return MEDIA; }).catch(() => (MEDIA = {}));
+    return mediaP;
+  }
+  /** opt: {size:'thumb'|'low'|'high', canvas:true} */
+  const imgOf = (x, opt = {}) => {
+    const m = x && mediaOf(x.a);
+    if (m && m.p) { const u = mediaUrl(m.p, opt.size || 'thumb'); return opt.canvas ? viaProxy(u) || localImg(x) : u; }
+    return localImg(x);
+  };
   const inPrice = x => x && x.p > 0 && x.g !== 'Catalog';
 
   /** Тип устройства: ключевое слово, стоящее раньше всех в наименовании («Диммер RGBW DALI…» → диммер,
@@ -588,7 +613,7 @@
     return { zone, R, norm: nr, fixture: fx, profile: pr, cur, v1, alt };
   }
 
-  const MT = { addItems, parseIES, parsePhotometry, articleFromName, addPhotometry, setPhotometry, photometryFor, get photometry() { return PHOT; }, imgOf, detectKind, features, setCatalog, loadCatalog, get, search, kind, cls, inPrice, NORMS, normFor, beamCurve, parseLDT, normalize, zoneFlux, fwhm,
+  const MT = { loadMedia, mediaOf, mediaUrl, viaProxy, get media() { return MEDIA; }, addItems, parseIES, parsePhotometry, articleFromName, addPhotometry, setPhotometry, photometryFor, get photometry() { return PHOT; }, imgOf, detectKind, features, setCatalog, loadCatalog, get, search, kind, cls, inPrice, NORMS, normFor, beamCurve, parseLDT, normalize, zoneFlux, fwhm,
     lorFor, beamFor, utilization, estimate, layout, pointGrid, falseColor, SOURCES, sourceList, pickSource, analogs, priceKP,
     kpToXlsx, kpFromSheet, fixtureProfile, checkZone, parseSpec, analogsBySpec, sheetToLines, get catalog() { return CAT; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = MT; else root.MT = MT;
