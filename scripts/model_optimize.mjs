@@ -4,7 +4,7 @@
 // Зависимости (ставятся отдельно): @gltf-transform/core, /extensions, /functions, meshoptimizer, sharp.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, prune, weld, simplify, textureCompress, getBounds, flatten, join } from '@gltf-transform/functions';
+import { dedup, prune, weld, simplify, textureCompress, getBounds, flatten, join, compactPrimitive } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { meshopt } from '@gltf-transform/functions';
@@ -15,8 +15,38 @@ await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(IN), root = doc.getRoot(), scene = root.getDefaultScene() || root.listScenes()[0];
 
+let cut = 0;
+if (process.env.TRACK === '1') {
+  const A = getBounds(scene), hx = Math.max(A.max[0] - A.min[0], A.max[2] - A.min[2]), top = A.max[1], H = A.max[1] - A.min[1];
+  // 0а) шинопровод внутри общей сетки: разбить на связные куски по треугольникам и выкинуть длинные тонкие у верха
+  scene.traverse(n => { const mesh = n.getMesh(); if (!mesh) return; const m = n.getWorldMatrix();
+    for (const p of mesh.listPrimitives()) { const P = p.getAttribute('POSITION'), I = p.getIndices(); if (!P || !I) continue;
+      const nv = P.getCount(), par = new Int32Array(nv).map((_, i) => i), f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      const idx = I.getArray(); for (let t = 0; t < idx.length; t += 3) { const a = f(idx[t]), b = f(idx[t + 1]), c = f(idx[t + 2]); par[b] = a; par[f(c)] = a; }
+      // склеить совпадающие по координатам вершины (швы UV)
+      const key = new Map(), v = [0, 0, 0]; for (let i = 0; i < nv; i++) { P.getElement(i, v); const k = v.map(x => Math.round(x * 1e4)).join(','); if (key.has(k)) { const a = f(key.get(k)), b = f(i); if (a !== b) par[b] = a; } else key.set(k, i); }
+      const bb = new Map(); for (let i = 0; i < nv; i++) { P.getElement(i, v); const x = m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], y = m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], z = m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14];
+        const r = f(i); let b = bb.get(r); if (!b) bb.set(r, b = [x, y, z, x, y, z]); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], x); b[4] = Math.max(b[4], y); b[5] = Math.max(b[5], z); }
+      const bad = new Set(); for (const [r, b] of bb) { const ex = Math.max(b[3] - b[0], b[5] - b[2]), ey = b[4] - b[1]; if (ex >= 0.6 * hx && ey <= 0.3 * ex && b[4] >= top - 0.12 * H) bad.add(r); }
+      if (!bad.size || bad.size === bb.size) continue;
+      // остаток должен быть заметно короче шинопровода
+      let rx0 = 1e9, rx1 = -1e9, rz0 = 1e9, rz1 = -1e9; for (const [r, b] of bb) if (!bad.has(r)) { rx0 = Math.min(rx0, b[0]); rx1 = Math.max(rx1, b[3]); rz0 = Math.min(rz0, b[2]); rz1 = Math.max(rz1, b[5]); }
+      if (Math.max(rx1 - rx0, rz1 - rz0) >= 0.6 * hx) continue;
+      const keep = []; for (let t = 0; t < idx.length; t += 3) if (!bad.has(f(idx[t]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      I.setArray(nv > 65535 ? new Uint32Array(keep) : new Uint16Array(keep)); compactPrimitive(p); cut += bad.size; } });
+  const cand = []; scene.traverse(n => { if (!n.getMesh()) return; const b = getBounds(n); if (!isFinite(b.min[0])) return;
+    const ex = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]), ey = b.max[1] - b.min[1];
+    if (ex >= 0.6 * hx && ey <= 0.3 * ex && b.max[1] >= top - 0.12 * H) cand.push(n); });
+  let left = 0; scene.traverse(n => { if (n.getMesh() && !cand.includes(n)) left++; });
+  // убирать, только если сам светильник заметно короче куска шинопровода (линейные трековые — не трогать)
+  const rest = []; scene.traverse(n => { if (n.getMesh() && !cand.includes(n)) rest.push(getBounds(n)); });
+  const rx = rest.length ? Math.max(Math.max(...rest.map(b => b.max[0])) - Math.min(...rest.map(b => b.min[0])), Math.max(...rest.map(b => b.max[2])) - Math.min(...rest.map(b => b.min[2]))) : 0;
+  const cx = Math.min(...cand.map(n => { const b = getBounds(n); return Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]); }));
+  if (cand.length && left && rx < 0.6 * cx) cand.forEach(n => n.setMesh(null));
+}
 // 1) лишние объекты: оставить связную группу с наибольшим объёмом (по пересечению габаритов)
 const meshNodes = []; scene.traverse(n => { if (n.getMesh()) { const b = getBounds(n); if (isFinite(b.min[0])) meshNodes.push({ n, b }); } });
+// 0) трековые (TRACK=1): в модели часто есть кусок шинопровода — убрать (длинная тонкая деталь у верха модели)
 const all = getBounds(scene), diag = Math.hypot(...[0, 1, 2].map(i => all.max[i] - all.min[i])) || 1, pad = diag * 0.02;
 const par = meshNodes.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i]));
 const hit = (a, b) => [0, 1, 2].every(i => a.min[i] - pad <= b.max[i] && b.min[i] - pad <= a.max[i]);
@@ -63,4 +93,4 @@ await doc.transform(prune(), dedup(), flatten(), join(), weld(),
   textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [+process.env.TEX || 256, +process.env.TEX || 256], quality: 70 }), prune(),
   meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 await io.write(OUT, doc);
-console.log(JSON.stringify({ removed, unit: k, wall, rotY, size_m: sz.map(v => +(v * k).toFixed(3)), verts, ratio: +ratio.toFixed(3) }));
+console.log(JSON.stringify({ railCut: cut, removed, unit: k, wall, rotY, size_m: sz.map(v => +(v * k).toFixed(3)), verts, ratio: +ratio.toFixed(3) }));

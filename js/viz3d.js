@@ -200,11 +200,12 @@ export function render(el, scene) {
     if (dm && !l.size) l.size = Math.min(1.5, Math.max(0.04, dm.d || dm.w || 0)) || undefined;
     if (mdl) {   // реальная 3D-модель изделия
       let zc = H; if (l.kind === 'wall') zc = (l.z ?? 1.8) + mdl.userData.height / 2; else if (l.kind === 'floor') zc = mdl.userData.height; else if (l.kind === 'table') zc = 0.75 + mdl.userData.height;
+      else if (l.kind === 'recessed') zc = H + mdl.userData.height - Math.min(0.015, mdl.userData.height * 0.2);   // встраиваемый: корпус над потолком, видна только лицевая часть
       else if (l.kind === 'pendant') { const hz = l.z ?? Math.max(H - 0.9, 1.6); if (mdl.userData.height < H - hz - 0.05) { zc = hz + mdl.userData.height; const cord = add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, H - zc), mat('#222'))); cord.position.set(x, (H + zc) / 2, z); } }
       mdl.position.set(x, zc, z); if (l.kind === 'wall') mdl.rotation.y = l.y < L / 2 ? 0 : Math.PI; add(mdl);
       const bot = zc - mdl.userData.height;
       if (l.kind === 'pendant' || l.kind === 'wall' || l.kind === 'floor' || l.kind === 'table') { light = new THREE.PointLight(lc, lm / (4 * Math.PI), 0, 2); light.position.set(x, bot + mdl.userData.height * 0.3, z); }
-      else { const lens = add(new THREE.Mesh(new THREE.CircleGeometry(Math.max(0.012, (dm && dm.d || 0.06) * 0.3), 20), emis)); lens.rotation.x = Math.PI / 2; lens.position.set(x, bot - 0.002, z);
+      else { if (l.kind !== 'track') { const lens = add(new THREE.Mesh(new THREE.CircleGeometry(Math.max(0.012, (dm && dm.d || 0.06) * 0.3), 20), emis)); lens.rotation.x = Math.PI / 2; lens.position.set(x, bot - 0.002, z); }
         const half = beam / 2 * Math.PI / 180, cd = lm / (2 * Math.PI * (1 - Math.cos(half)));
         light = new THREE.SpotLight(lc, cd, 0, Math.min(Math.PI / 2.05, half * 1.6), 0.6, 2); light.position.set(x, bot - 0.01, z); light.target.position.set(x, 0, z); s.add(light.target); }
     } else

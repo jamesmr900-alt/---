@@ -9,6 +9,8 @@ M=json.load(open(REPO+'/data/media/index.json')); CAT={x['a']:x for x in json.lo
 group=sys.argv[1] if len(sys.argv)>1 else 'Decor'
 if group=='Freya': arts=[a for a,m in M.items() if m.get('b')=='Freya' and m.get('mx')]
 else: arts=[a for a,x in CAT.items() if x.get('g')==group and x.get('p') and M.get(a,{}).get('mx')]
+arts=[a for a in arts if group!='Technical' or 'светильник' in (CAT.get(a,{}).get('t') or '').lower()]   # только светильники (шинопроводы, коннекторы, блоки — не нужны в 3D)
+arts.sort(key=lambda a: 0 if ('рек' in (CAT.get(a,{}).get('t') or '') or 'Трековый' in (CAT.get(a,{}).get('n') or '')) else 1)   # трековые первыми
 OUT=REPO+'/data/models'; ONLY=os.environ.get('ONLY'); FORCE=lambda a: bool(ONLY)
 if ONLY: arts=[a for a in arts if a in ONLY.split(',')] if ',' in ONLY or ONLY in M else [a for a in arts if __import__('re').search(ONLY,a)]
 log=open(f'{W}/log_{group}.jsonl','a')
@@ -36,10 +38,11 @@ def one(a):
             r=run(f'node {C}/node_modules/obj2gltf/bin/obj2gltf.js -i "{max(obj,key=os.path.getsize)}" -o "{raw}" -b'); src=raw if os.path.exists(raw) else None
         if not src: log.write(json.dumps({'a':a,'err':'нет fbx/obj','files':[os.path.basename(f) for f in fs][:8]},ensure_ascii=False)+'\n'); return 'nosrc'
         dm=x.get('dm') or x.get('l') or 0; h=x.get('h') or 0
-        for mv in (10000, 4000):
+        for mv in ((10000, 4000) if group!='Technical' else (6000, 3000)):
             wall = '1' if ('WL' in a.upper() or (x.get('n') or M[a].get('n') or '').startswith('Настенный')) else '0'
-            r=run(f'cd {C} && WALL={wall} node model_optimize_v2.mjs "{src}" "{d}/o.glb" {dm} {h} {mv}', 400)
-            if os.path.exists(d+'/o.glb') and os.path.getsize(d+"/o.glb")<200000: break
+            track = '1' if (x.get('n') or '').startswith('Трековый') else '0'
+            r=run(f'cd {C} && TRACK={track} WALL={wall} node model_optimize_v2.mjs "{src}" "{d}/o.glb" {dm} {h} {mv}', 400)
+            if os.path.exists(d+'/o.glb') and os.path.getsize(d+"/o.glb")<(200000 if group!="Technical" else 150000): break
         if not os.path.exists(d+'/o.glb'): log.write(json.dumps({'a':a,'err':'optimize','msg':(r.stderr or '')[-300:]},ensure_ascii=False)+'\n'); return 'fail'
         shutil.move(d+'/o.glb', dst); log.write(json.dumps({'a':a,'ok':os.path.getsize(dst),'info':r.stdout.strip()[-200:]},ensure_ascii=False)+'\n'); log.flush(); return 'ok'
     except Exception as e:
