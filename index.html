@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202611302127">
+<link rel="stylesheet" href="css/app.css?v=202612011537">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,18 +45,18 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202611302127"></script>
-<script src="js/agent-def.js?v=202611302127"></script>
-<script src="js/eng-kb.js?v=202611302127"></script>
-<script src="js/engine.js?v=202611302127"></script>
-<script src="js/kits.js?v=202611302127"></script>
-<script src="js/devices-lib.js?v=202611302127"></script>
-<script src="js/scheme.js?v=202611302127"></script>
-<script src="js/help.js?v=202611302127"></script>
-<script src="js/help-content.js?v=202611302127"></script>
-<script src="js/ui.js?v=202611302127"></script>
-<script src="js/docs.js?v=202611302127"></script>
-<script type="module" src="js/viz3d.js?v=202611302127"></script>
+<script src="js/config.js?v=202612011537"></script>
+<script src="js/agent-def.js?v=202612011537"></script>
+<script src="js/eng-kb.js?v=202612011537"></script>
+<script src="js/engine.js?v=202612011537"></script>
+<script src="js/kits.js?v=202612011537"></script>
+<script src="js/devices-lib.js?v=202612011537"></script>
+<script src="js/scheme.js?v=202612011537"></script>
+<script src="js/help.js?v=202612011537"></script>
+<script src="js/help-content.js?v=202612011537"></script>
+<script src="js/ui.js?v=202612011537"></script>
+<script src="js/docs.js?v=202612011537"></script>
+<script type="module" src="js/viz3d.js?v=202612011537"></script>
 <script>
 (async function () {
   'use strict';
@@ -532,6 +532,19 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       else { const k = P.MTUI.kp.get(), rows = k.rows.map(r => Object.assign({}, r)); res = applyEdit(rows, i, P); P.MTUI.kp.set(rows, k.title); }
       return Object.assign({ target: { wizard: 'вариант в «Подборе с нуля»', project: 'рабочий вариант (и КП)', kp: 'КП' }[tg], changed: res.done, not_found: res.bad.length ? res.bad : undefined }, pageState('state'));
     },
+    armenian_terms: async i => {
+      if (!window.HY_GLOSS) window.HY_GLOSS = await fetch('data/hy-glossary.json').then(r => r.json()).catch(() => ({ types: {}, params: {}, names: {} }));
+      const G = window.HY_GLOSS, low = v => String(v || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+      const TY = Object.entries(G.types).sort((a, b) => b[0].length - a[0].length), PA = Object.entries(G.params);
+      const out = { names: {}, terms: {}, not_found: [] };
+      for (const a0 of i.articles || []) { const x = MT.get(a0), a = x ? x.a : a0;
+        if (G.names[a]) { out.names[a] = G.names[a]; continue; }
+        const k = x && (x.vt || MT.kind(x)) || '', n = low(x ? x.n : ''); const t = TY.find(([ru]) => n.startsWith(low(ru)) || low(k) === low(ru)) || TY.find(([ru]) => n.includes(low(ru)));
+        if (t) out.names[a] = t[1] + ' ' + a; else out.not_found.push(a); }
+      for (const w of i.terms || []) { const q = low(w); const hit = [...TY, ...PA].find(([ru]) => low(ru) === q) || [...TY, ...PA].find(([ru]) => low(ru).includes(q) || q.includes(low(ru)));
+        if (hit) out.terms[w] = hit[0] === w ? hit[1] : hit[1] + (low(hit[0]) === q ? '' : ' (≈ ' + hit[0] + ')'); else out.not_found.push(w); }
+      return out;
+    },
     tools_plan: i => {
       if (!EMBED) return NOTOOLS; const P = PW; if (!P.PLANNER) return { error: 'вкладка «План и 3D» не загружена' };
       const want = String(i.room || '').toLowerCase(), has = () => P.PLANNER.plans().some(p => p.room.toLowerCase() === want);
@@ -548,7 +561,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     },
   });
   window.MT_TOOLS = TOOLS;   // для тестов
-  const TOOL_LABEL = { tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
+  const TOOL_LABEL = { tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
     draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах', send_to_tools: 'готовлю КП для Инструментов' };
 
