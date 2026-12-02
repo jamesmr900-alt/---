@@ -12,7 +12,7 @@ const redis = async (...cmd) => {
 };
 const clean = e => {     // только ожидаемые поля и разумные длины — данные от посетителей
   const s = (v, n) => String(v ?? '').slice(0, n), arr = (v, n, m) => (Array.isArray(v) ? v : []).slice(0, n).map(x => s(x, m));
-  return { t: Date.now(), ref: s(e.ref, 200), kind: s(e.kind, 40), toks: arr(e.toks, 20, 30), shown: arr(e.shown, 6, 40), chosen: e.chosen ? s(e.chosen, 40) : undefined, refArt: e.refArt ? s(e.refArt, 40) : undefined, src: e.src ? s(e.src, 10) : undefined, pos: +e.pos || undefined, none: e.none ? true : undefined };
+  return { t: Date.now(), ref: s(e.ref, 200), kind: s(e.kind, 40), toks: arr(e.toks, 20, 30), shown: arr(e.shown, 6, 40), chosen: e.chosen ? s(e.chosen, 40) : undefined, refArt: e.refArt ? s(e.refArt, 40) : undefined, src: e.src ? s(e.src, 10) : undefined, own: e.own ? true : undefined, pos: +e.pos || undefined, none: e.none ? true : undefined };
 };
 export async function OPTIONS() { return new Response(null, { headers: cors }); }
 export async function GET() {

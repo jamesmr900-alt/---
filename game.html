@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Найди похожий</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021505">
+<link rel="stylesheet" href="css/app.css?v=202612021525">
 <style>
 /* Игра «Найди похожий»: пользователи без ИИ пополняют общую память аналогов Барсика.
    Образец — светильник каталога, 4 варианта другой серии того же типа; выбор пишется в ту же базу, что и выбор в чате Барсика. */
@@ -29,6 +29,11 @@
 .gm-act{display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 .gm-k{display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #ccc;border-radius:5px;font-size:12px;color:#555;text-align:center}
 .gm-done{outline:3px solid #b08d57}
+.gm-own{margin-top:12px;background:#fff;border:1px solid #e3e0da;border-radius:12px;padding:10px 12px}
+.gm-own input{width:100%;font-size:16px;padding:9px 12px;border:1px solid #ccc;border-radius:8px}
+.gm-sug{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.gm-sug button{display:flex;gap:6px;align-items:center;border:1px solid #ddd;background:#faf9f7;border-radius:8px;padding:4px 8px 4px 4px;cursor:pointer;font-size:13px}
+.gm-sug button:hover{border-color:#b08d57}.gm-sug img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:6px}
+.gm-src{font-size:12px;color:#777}.gm-src a{color:#7a6a4f}
 .gm-sec{margin-top:28px}.gm-sec h3{margin:0 0 8px}
 .gm-look{display:flex;gap:8px;flex-wrap:wrap}.gm-look input{flex:1;min-width:220px;font-size:16px;padding:9px 12px;border:1px solid #ccc;border-radius:8px}
 .gm-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:10px}
@@ -42,7 +47,7 @@
   <nav><a href="index.html">Ассистент (ИИ)</a><a href="tools.html">Инструменты</a><a href="game.html" class="on">Найди похожий</a></nav>
 </header>
 <main class="gm">
-  <p class="mute" style="margin:0 0 10px">Слева — светильник. Выберите из четырёх тот, что <b>больше всего похож по виду</b> (силуэт, материал, цвет). Каждый ответ учит ассистента Барсика подбирать аналоги по фото. Клавиши 1–4, 0 — «ни один», пробел — пропустить.</p>
+  <p class="mute" style="margin:0 0 10px">Слева — светильник (из каталога Maytoni или с сайтов других производителей). Выберите из четырёх тот, что <b>больше всего похож по виду</b> (силуэт, материал, цвет). Каждый ответ учит ассистента Барсика подбирать аналоги по фото. Клавиши 1–4, 0 — «ни один», пробел — пропустить.</p>
   <div class="gm-bar" id="cats"></div>
   <div id="play" class="mute">Загружаю каталог…</div>
   <section class="gm-sec">
@@ -51,14 +56,16 @@
     <div id="lookOut" class="mute" style="margin-top:8px">Здесь видно, какие артикулы выбирали как похожие на заданный — без ИИ, по ответам пользователей.</div>
   </section>
 </main>
-<script src="js/config.js?v=202612021505"></script>
-<script src="js/engine.js?v=202612021505"></script>
-<script src="js/analogs.js?v=202612021505"></script>
+<script src="js/config.js?v=202612021525"></script>
+<script src="js/engine.js?v=202612021525"></script>
+<script src="js/analogs.js?v=202612021525"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые и трековые', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной']], ['Все', null]];
+  const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые, треки, ленты', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод']], ['Все', null]];
+  let EXT = [];      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
+  const extImg = u => /^(localhost|127\.)/.test(location.hostname) ? u : '/api/img?u=' + encodeURIComponent(u);
   let cat = 0, pool = [], cur = null, mine = 0, lock = false;
   try { mine = +localStorage.getItem('maytoni_game_n') || 0; } catch (e) { }
   const MATS = ['хруст', 'стекл', 'ткан', 'абаж', 'дерев', 'бетон', 'керам', 'мрамор', 'ротанг', 'бумаг', 'металл', 'акрил', 'кольц', 'шар', 'цилинд', 'конус', 'куб', 'каскад', 'бусин', 'подвеск', 'свеч', 'рожк', 'диск', 'плафон', 'сфер', 'полусфер', 'спирал', 'лист', 'цвет'];
@@ -78,7 +85,19 @@
     const kinds = CATS[cat][1];
     pool = MT.catalog.filter(x => (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
   }
+  function pickExt() {
+    const kinds = CATS[cat][1], L = EXT.filter(r => !kinds || kinds.includes(r.kind));
+    if (!L.length) return null;
+    const r = L[Math.floor(Math.random() * L.length)];
+    const seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).sort(() => Math.random() - 0.5);
+    const items = seed.slice(0, 3), have = new Set(items.map(x => x.a));
+    const pool2 = pool.filter(x => MT.kind(x) === r.kind && !have.has(x.a));
+    const extra = seed[3] && Math.random() < 0.5 ? seed[3] : pool2[Math.floor(Math.random() * pool2.length)] || seed[3];
+    if (extra) items.push(extra);
+    return items.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: items.sort(() => Math.random() - 0.5) } : null;
+  }
   function pickRound() {
+    if (EXT.length && Math.random() < 0.65) { const e = pickExt(); if (e) return e; }
     for (let tries = 0; tries < 40; tries++) {
       const ref = pool[Math.floor(Math.random() * pool.length)]; if (!ref) return null;
       const same = pool.filter(x => MT.kind(x) === MT.kind(ref) && seriesOf(x) !== seriesOf(ref));
@@ -99,21 +118,39 @@
   async function round() {
     lock = false; cur = pickRound();
     if (!cur) { $('#play').innerHTML = '<p>В этой категории мало товаров с фото — выберите другую.</p>'; return; }
-    const r = cur.ref;
-    $('#play').innerHTML = `<div class="gm-play"><div class="gm-ref"><h2>${esc(r.a)}</h2><div class="mute">${esc((r.n || '').slice(0, 110))}</div>${img(r.a)}</div>
+    const r = cur.ref, E = cur.ext;
+    const refBox = E ? `<div class="gm-ref"><h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" src="${esc(extImg(E.img))}" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))"></div>
+      <div class="gm-src">Источник: <a href="${esc(E.url)}" target="_blank" rel="noopener">${esc(E.site)}</a></div></div>`
+      : `<div class="gm-ref"><h2>${esc(r.a)}</h2><div class="mute">${esc((r.n || '').slice(0, 110))}</div>${img(r.a)}</div>`;
+    $('#play').innerHTML = `<div class="gm-play">${refBox}
       <div><div class="gm-grid">${cur.items.map((x, i) => `<div class="gm-c" data-i="${i}">${img(x.a)}<b><span class="gm-k">${i + 1}</span> ${esc(x.a)}</b><span class="n">${esc(x.n || '')}</span></div>`).join('')}</div>
-      <div class="gm-act"><button class="gm-btn gm-gh" id="none"><span class="gm-k">0</span> Ни один не похож</button><button class="gm-btn gm-gh" id="skip">Пропустить</button></div></div></div>`;
+      <div class="gm-act"><button class="gm-btn gm-gh" id="none"><span class="gm-k">0</span> Ни один не похож</button><button class="gm-btn gm-gh" id="skip">Пропустить</button></div>
+      <div class="gm-own"><b>Свой вариант</b> <span class="mute">— знаете артикул Maytoni, который похож больше? Впишите его.</span>
+        <input id="own" placeholder="Артикул или название серии, например MOD538 или Boulder" autocomplete="off"><div class="gm-sug" id="sug"></div></div></div></div>`;
     $('#play').querySelectorAll('.gm-c').forEach(c => c.onclick = () => answer(+c.dataset.i));
     $('#none').onclick = () => answer(-1); $('#skip').onclick = () => round();
+    $('#own').oninput = suggest; $('#own').onkeydown = e => { if (e.key === 'Enter') { const b = $('#sug button'); if (b) b.click(); } };
     fill($('#play'));
   }
-  function answer(i) {
+  // «Свой вариант»: подсказки по артикулу / серии того же типа
+  function suggest() {
+    const q = $('#own').value.trim().toLowerCase(); if (q.length < 2) { $('#sug').innerHTML = ''; return; }
+    const k = cur.ext ? cur.ext.kind : MT.kind(cur.ref);
+    const L = MT.catalog.filter(x => (MT.inPrice(x) || /^FR/.test(x.a)) && (x.a.toLowerCase().includes(q) || seriesOf(x).includes(q) || (x.n || '').toLowerCase().includes(q)))
+      .sort((a, b) => (MT.kind(b) === k) - (MT.kind(a) === k) || (b.a.toLowerCase().startsWith(q)) - (a.a.toLowerCase().startsWith(q))).slice(0, 8);
+    $('#sug').innerHTML = L.map(x => `<button data-own="${esc(x.a)}"><span class="gm-im" data-ph="${esc(x.a)}" style="width:44px;height:44px"></span><span><b>${esc(x.a)}</b><br><span class="mute">${esc((x.n || '').slice(0, 40))}</span></span></button>`).join('') || '<span class="mute">не нашёл — проверьте артикул</span>';
+    $('#sug').querySelectorAll('[data-own]').forEach(b => b.onclick = () => answer(-2, b.dataset.own)); fill($('#sug'));
+  }
+  function answer(i, own) {
     if (lock || !cur) return; lock = true;
-    const ev = { src: 'game', refArt: cur.ref.a, ref: (cur.ref.n || '').slice(0, 200), kind: MT.kind(cur.ref), toks: ANALOGS.toks(tagsOf(cur.ref)), shown: cur.items.map(x => x.a) };
-    if (i >= 0) { ev.chosen = cur.items[i].a; ev.pos = i + 1; const el = $(`.gm-c[data-i="${i}"]`); el && el.classList.add('gm-done'); } else ev.none = true;
+    const R = cur.ext;
+    const ev = R ? { src: 'game', refArt: 'ext:' + R.id, ref: R.name.slice(0, 200), kind: R.kind, toks: ANALOGS.toks([R.name, R.desc], R.kind), shown: cur.items.map(x => x.a) }
+      : { src: 'game', refArt: cur.ref.a, ref: (cur.ref.n || '').slice(0, 200), kind: MT.kind(cur.ref), toks: ANALOGS.toks(tagsOf(cur.ref)), shown: cur.items.map(x => x.a) };
+    if (own) { ev.chosen = own; ev.pos = 0; ev.own = true; }
+    else if (i >= 0) { ev.chosen = cur.items[i].a; ev.pos = i + 1; const el = $(`.gm-c[data-i="${i}"]`); el && el.classList.add('gm-done'); } else ev.none = true;
     ANALOGS.record(ev);
     mine++; try { localStorage.setItem('maytoni_game_n', mine); } catch (e) { }
-    score(); setTimeout(round, i >= 0 ? 350 : 150);
+    score(); setTimeout(round, i >= 0 || own ? 350 : 150);
   }
   function score() { $('#score').textContent = `Ваших ответов: ${mine}`; }
   function cats() {
@@ -134,7 +171,7 @@
     fill($('#lookOut'));
   }
   $('#lookGo').onclick = look; $('#lookIn').onkeydown = e => { if (e.key === 'Enter') look(); };
-  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); buildPool(); cats(); round(); })();
+  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); if (!ANALOGS.BUNDLE) EXT = await ANALOGS.extRefs(); buildPool(); cats(); round(); })();
 }
 </script>
 </body>

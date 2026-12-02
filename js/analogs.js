@@ -40,9 +40,10 @@ window.ANALOGS = (() => {
   /* ---------- Память выборов ---------- */
   const LKEY = 'maytoni_analog_picks_v1';
   const stem = w => w.length > 6 ? w.slice(0, 6) : w;
-  const toks = (tags, kind) => [...new Set([].concat(tags || [], kind ? [kind] : []).join(' ').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter(w => w.length > 1).map(stem))];
+  const STOP = new Set(['из', 'на', 'с', 'со', 'и', 'для', 'по', 'под', 'в', 'от', 'odeon', 'light', 'crystal', 'lux', 'arlight', 'loft', 'design', 'designe', 'maytoni', 'светил', 'модель', 'model']);
+  const toks = (tags, kind) => [...new Set([].concat(tags || [], kind ? [kind] : []).join(' ').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter(w => w.length > 1).map(stem).filter(w => !STOP.has(w)))];
   const local = () => { try { return JSON.parse(localStorage.getItem(LKEY)) || []; } catch (e) { return []; } };
-  let SHARED = [], sharedP = null;
+  let SHARED = [], sharedP = null, EXT = [];
   async function db() { try { return window.claude && claude.use ? await claude.use('db') : null; } catch (e) { return null; } }
   function loadShared() {
     if (sharedP) return sharedP;
@@ -54,6 +55,9 @@ window.ANALOGS = (() => {
           const s = await Promise.race([q.get(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]); s.docs.forEach(x => out.push(x.data()));
           if (s.size < 1000) break; last = s.docs[s.docs.length - 1].data().t; } } catch (e) { } }
       else if (!BUNDLE) { try { const r = await fetch('/api/learn'); if (r.ok) (await r.json()).picks.forEach(p => out.push(p)); } catch (e) { } }
+      // стартовые знания: аналоги, подобранные к товарам других производителей (data/ext-refs.json), — с меньшим весом, чем выбор людей
+      try { const R = await (await fetch('data/ext-refs.json?v=' + (window.ASSET_V || ''))).json(); EXT = R;
+        R.forEach(r => (r.seed || []).forEach((a, k) => out.push({ seed: true, w: 0.5 * (1 - k * 0.12), refArt: 'ext:' + r.id, ref: r.name, kind: r.kind, toks: toks([r.name, r.desc], r.kind), chosen: a, t: 0 }))); } catch (e) { }
       SHARED = out; return out;
     })();
     return sharedP;
@@ -73,13 +77,15 @@ window.ANALOGS = (() => {
     const A = new Set(arts);
     const seen = new Set(), score = {}, picks = {};
     for (const ev of [...local(), ...SHARED]) {
-      const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(','); if (seen.has(key)) continue; seen.add(key);
-      const t = ev.toks || [], inter = t.filter(w => q.includes(w)).length, sim = inter / (new Set([...t, ...q]).size || 1);
+      const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(',') + '|' + (ev.refArt || ''); if (seen.has(key)) continue; seen.add(key);
+      const t = ev.toks || [], inter = t.filter(w => q.includes(w)).length, sim = inter / (Math.sqrt(t.length * q.length) || 1);   // косинусное сходство признаков
       // игра «Найди похожий»: пользователи сочли X похожим на образец — если образец среди кандидатов, X тоже близок (и наоборот)
       if (ev.chosen && ev.refArt && A.has(ev.refArt)) { score[ev.chosen] = (score[ev.chosen] || 0) + 0.6; picks[ev.chosen] = (picks[ev.chosen] || 0) + 1; }
       if (ev.chosen && ev.refArt && A.has(ev.chosen)) { score[ev.refArt] = (score[ev.refArt] || 0) + 0.4; }
       if (sim < 0.25) continue;
-      if (ev.chosen) { score[ev.chosen] = (score[ev.chosen] || 0) + sim; picks[ev.chosen] = (picks[ev.chosen] || 0) + 1; }
+      // стартовые подборки — по лучшему совпадению (не суммой: иначе «побеждает» артикул, попавший во много подборок); выбор людей — суммой
+      if (ev.chosen && ev.seed) score[ev.chosen] = Math.max(score[ev.chosen] || 0, sim * ev.w);
+      else if (ev.chosen) { score[ev.chosen] = (score[ev.chosen] || 0) + sim; picks[ev.chosen] = (picks[ev.chosen] || 0) + 1; }
       if (ev.none) (ev.shown || []).forEach(a => { score[a] = (score[a] || 0) - 0.3 * sim; });
     }
     return Object.entries(score).filter(([a]) => !window.MT || MT.get(a)).map(([article, s]) => ({ article, score: +s.toFixed(2), picks: picks[article] || 0 })).sort((a, b) => b.score - a.score).slice(0, 8);
@@ -166,7 +172,7 @@ window.ANALOGS = (() => {
   async function similarTo(a) {
     await loadShared(); const v = {}, seen = new Set();
     for (const ev of [...local(), ...SHARED]) {
-      const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(','); if (seen.has(key)) continue; seen.add(key);
+      const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(',') + '|' + (ev.refArt || ''); if (seen.has(key)) continue; seen.add(key);
       if (!ev.chosen) continue;
       if (ev.refArt === a) v[ev.chosen] = (v[ev.chosen] || 0) + 1;
       else if (ev.chosen === a && ev.refArt) v[ev.refArt] = (v[ev.refArt] || 0) + 1;
@@ -175,5 +181,6 @@ window.ANALOGS = (() => {
   }
   /** Есть ли фото (в артефакте — в пакетах) — для отбора образцов игры */
   async function photoSet() { if (!BUNDLE) return null; const I = await idx(); return new Set(Object.keys(I.f)); }
-  return { present, photo, remembered, record, similarTo, photoSet, BUNDLE, toks };
+  const extRefs = async () => { await loadShared(); return EXT; };
+  return { present, photo, remembered, record, similarTo, photoSet, extRefs, BUNDLE, toks };
 })();
