@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612020941">
+<link rel="stylesheet" href="css/app.css?v=202612021053">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,18 +45,19 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612020941"></script>
-<script src="js/agent-def.js?v=202612020941"></script>
-<script src="js/eng-kb.js?v=202612020941"></script>
-<script src="js/engine.js?v=202612020941"></script>
-<script src="js/kits.js?v=202612020941"></script>
-<script src="js/devices-lib.js?v=202612020941"></script>
-<script src="js/scheme.js?v=202612020941"></script>
-<script src="js/help.js?v=202612020941"></script>
-<script src="js/help-content.js?v=202612020941"></script>
-<script src="js/ui.js?v=202612020941"></script>
-<script src="js/docs.js?v=202612020941"></script>
-<script type="module" src="js/viz3d.js?v=202612020941"></script>
+<script src="js/config.js?v=202612021053"></script>
+<script src="js/agent-def.js?v=202612021053"></script>
+<script src="js/eng-kb.js?v=202612021053"></script>
+<script src="js/pdf-pages.js?v=202612021053"></script>
+<script src="js/engine.js?v=202612021053"></script>
+<script src="js/kits.js?v=202612021053"></script>
+<script src="js/devices-lib.js?v=202612021053"></script>
+<script src="js/scheme.js?v=202612021053"></script>
+<script src="js/help.js?v=202612021053"></script>
+<script src="js/help-content.js?v=202612021053"></script>
+<script src="js/ui.js?v=202612021053"></script>
+<script src="js/docs.js?v=202612021053"></script>
+<script type="module" src="js/viz3d.js?v=202612021053"></script>
 <script>
 (async function () {
   'use strict';
@@ -130,26 +131,20 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] } };
   }
+  const blobB64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+  const blobBlock = async blob => ({ type: 'image', source: { type: 'base64', media_type: blob.type || 'image/jpeg', data: await blobB64(blob) } });
+  // Большой PDF: листы выбираются по содержанию (щиты, трассы подсветки, DALI…), а не первые подряд; остальные — по запросу (pdf_pages)
   async function pdfAsImages(file) {
-    if (!window.pdfjsLib) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/pdf.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    const N = Math.min(pdf.numPages, 8), blocks = [{ type: 'text', text: `Вложение: ${file.name} (большой PDF, страницы 1–${N} из ${pdf.numPages} картинками; текст страниц ниже)` }];
-    let text = '';
-    for (let p = 1; p <= pdf.numPages && p <= 40; p++) { const pg = await pdf.getPage(p); text += `\n--- стр. ${p} ---\n` + (await pg.getTextContent()).items.map(i => i.str).join(' '); }
-    for (let p = 1; p <= N; p++) {
-      const pg = await pdf.getPage(p), vp0 = pg.getViewport({ scale: 1 }), k = Math.min(2.5, 1500 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: k });
-      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-      blocks.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.6).split(',')[1] } });
-    }
-    blocks.push({ type: 'text', text: 'Текстовый слой PDF:' + text.slice(0, 30000) });
+    await PDFPAGES.add(file);
+    const pages = await PDFPAGES.pick(file.name, 6), blocks = [{ type: 'text', text: (await PDFPAGES.outline(file.name)) + `\nКартинками ниже — стр. ${pages.join(', ')} (выбраны по содержанию). Другие листы и увеличенные фрагменты — pdf_pages.` }];
+    for (const p of pages) blocks.push({ type: 'text', text: 'стр. ' + p }, await blobBlock(await PDFPAGES.render(file.name, p, null, 1400)));
     return blocks;
   }
   async function toBlocks(file) {
     const name = file.name, low = name.toLowerCase();
     if (file.type.startsWith('image/')) return [{ type: 'text', text: `Вложение: ${name}` }, await imageBlock(file)];
     if (low.endsWith('.pdf')) {
-      if (file.size <= 2.8e6) return [{ type: 'text', text: `Вложение: ${name}` }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(await file.arrayBuffer()) } }];
+      if (file.size <= 2.8e6) { await PDFPAGES.add(file); return [{ type: 'text', text: `Вложение: ${name}\n` + await PDFPAGES.outline(name) }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(await file.arrayBuffer()) } }]; }
       return await pdfAsImages(file);      // большой PDF — страницы картинками (лимит запроса 4,5 МБ)
     }
     if (/\.(xlsx|xls|csv)$/.test(low)) {
@@ -392,6 +387,8 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       }
       return { strip: s.a, pitch: KITS.stripPitch(s), checked: out };
     },
+    pdf_pages: async i => { const { out, images } = await PDFPAGES.tool(i || {}); if (!images.length) return out;
+      return { __blocks: [{ type: 'text', text: JSON.stringify(out) }].concat(await Promise.all(images.map(blobBlock))), __blobs: images }; },
     decor_lookup: async i => {
       const KIND = { 'люстра': 'подвесной', 'подвес': 'подвесной', 'бра': 'настенный', 'торшер': 'напольный', 'настольная': 'настольный' };
       const kind = KIND[i.kind] || i.kind;
@@ -567,7 +564,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     },
   });
   window.MT_TOOLS = TOOLS;   // для тестов
-  const TOOL_LABEL = { kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
+  const TOOL_LABEL = { pdf_pages: 'смотрю лист чертежа', kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
     draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах', send_to_tools: 'готовлю КП для Инструментов' };
 
@@ -623,17 +620,10 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
   })();
   const RULES = () => (window.MT_AGENT ? MT_AGENT.SYSTEM : '') + '\n\n## Как ты работаешь здесь\nТы встроен в страницу комплектатора; функции страницы доступны тебе как инструменты (каталог, расчёт, аналоги, 3D, КП). Вложения: изображения приходят картинками, PDF — картинками первых страниц и текстовым слоем, таблицы — текстом. Отвечай на русском, коротко, таблицы — в Markdown.';
   async function pdfForSample(file, maxImg) {
-    if (!window.pdfjsLib) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/pdf.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, blobs = [];
-    let text = '';
-    for (let p = 1; p <= pdf.numPages && p <= 40; p++) { const pg = await pdf.getPage(p); text += `\n--- стр. ${p} ---\n` + (await pg.getTextContent()).items.map(i => i.str).join(' '); }
-    for (let p = 1; p <= Math.min(pdf.numPages, maxImg); p++) {
-      const pg = await pdf.getPage(p), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(2.5, 1600 / Math.max(v0.width, v0.height)) });
-      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-      blobs.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8)));
-    }
-    return { blobs, text: `Вложение: ${file.name} (PDF, ${pdf.numPages} стр.; первые ${blobs.length} — картинками)\nТекстовый слой:${text.slice(0, 40000)}` };
+    await PDFPAGES.add(file);
+    const pages = maxImg ? await PDFPAGES.pick(file.name, Math.min(maxImg, 6)) : [], blobs = [];
+    for (const p of pages) blobs.push(await PDFPAGES.render(file.name, p));
+    return { blobs, text: `Вложение: ${file.name}\n` + (await PDFPAGES.outline(file.name)) + (pages.length ? `\nКартинками приложены стр. ${pages.join(', ')} (выбраны по содержанию). Другие листы, увеличенные фрагменты и подписи с координатами — инструмент pdf_pages.` : '\nКартинки листов — инструментом pdf_pages.') };
   }
   const ERR = { rate_limited: 'Достигнут лимит запросов вашего аккаунта Claude — попробуйте позже.', not_granted: 'Доступ страницы к Claude не разрешён. Обновите страницу и нажмите «Разрешить».',
     sampling_disabled: 'Claude недоступен для этого аккаунта.', session_expired: 'Войдите в Claude заново.', prompt_too_large: 'Слишком большой объём: начните новый диалог или пришлите меньше файлов.',
@@ -662,7 +652,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       'show_3d', 'check_kp_zones', 'engineering_guide', 'draw_scheme', 'show_photos', 'list_norms', 'strip_profile_check', 'product_media', 'scheme_library', 'armenian_terms'];
     const hy = /[\u0531-\u058F]/.test(text || '') || cturns.slice(-6).some(t => /[\u0531-\u058F]/.test(typeof t.content === 'string' ? t.content : ''));
     const rank = d => { if (/^tools_/.test(d.name) && d.name !== 'tools_state') return EMBED ? -100 + ['tools_page', 'tools_edit', 'tools_plan', 'tools_point', 'tools_click', 'tools_open', 'tools_load_kp'].indexOf(d.name) : 1000;
-      if (d.name === 'armenian_terms' && hy) return 2.5; if (d.name === 'send_to_tools' && EMBED) return 1000; const i = PRIO.indexOf(d.name); return i < 0 ? 500 : i; };
+      if (d.name === 'armenian_terms' && hy) return 2.5; if (d.name === 'pdf_pages') return PDFPAGES.has() ? 3.5 : 600; if (d.name === 'send_to_tools' && EMBED) return 1000; const i = PRIO.indexOf(d.name); return i < 0 ? 500 : i; };
     all = all.filter(d => rank(d) < 1000).sort((x, y) => rank(x) - rank(y));
     // Лимит числа инструментов: всё, что не влезло, доступно через один инструмент-«диспетчер» more_tools — ничего не теряется
     let defs = all;
@@ -685,21 +675,39 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     // Лимиты платформы артефакта: описание ≤ 1 КБ в байтах UTF-8 (кириллица — 2 байта на букву), вложенность схемы ≤ 8
     const enc = new TextEncoder(), cut = (t, max = 1000) => { t = String(t || ''); if (enc.encode(t).length <= max) return t; let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (enc.encode(t.slice(0, m)).length <= max - 3) lo = m; else hi = m - 1; } return t.slice(0, lo) + '…'; };
     const fitDesc = v => { if (Array.isArray(v)) return v.map(fitDesc); if (!v || typeof v !== 'object') return v; const o = {}; for (const k of Object.keys(v)) o[k] = k === 'description' && typeof v[k] === 'string' ? cut(v[k], 1000) : fitDesc(v[k]); return o; };
+    const pend = [], pendCap = [];
     const tools = defs.map(d => ({ name: d.name, description: cut(d.description), inputSchema: fitDesc(shallow(d.input_schema)),
-      execute: async input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name === 'more_tools' && input && input.tool || d.name] || (input && input.tool) || d.name)); let out = await TOOLS[d.name](input || {}); if (out && out.__blocks) out = out.__blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') + '\n(фото кандидатов в этом режиме не передаются — выбирай по названиям и серии)'; let r = typeof out === 'string' ? out : JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
-    let bubble = null; const wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false);
+      execute: async input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name === 'more_tools' && input && input.tool || d.name] || (input && input.tool) || d.name)); let out = await TOOLS[d.name](input || {});
+        // картинки из инструментов (листы PDF, фото кандидатов) платформа в ответ инструмента не принимает — отправляем их следующим сообщением
+        if (out && out.__blocks) { const blobs = out.__blobs || await Promise.all(out.__blocks.filter(b => b.type === 'image').map(b => fetch('data:' + b.source.media_type + ';base64,' + b.source.data).then(r => r.blob())));
+          const room = Math.max(0, maxImg - pend.length), take = blobs.slice(0, room); pend.push(...take); pendCap.push((TOOL_LABEL[d.name] || d.name) + ': ' + take.length + ' шт.');
+          out = out.__blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') + (take.length ? `\n(картинки по этому вызову — ${take.length} шт. — придут следующим сообщением. Можешь вызвать ещё инструменты; когда всё запрошено — закончи ход одной фразой «Смотрю…», без выводов.)` : (maxImg ? '\n(лимит картинок на одно сообщение исчерпан — запроси остальное после того, как посмотришь эти)' : '\n(картинки в этом режиме недоступны — работай по тексту и координатам подписей)')); } let r = typeof out === 'string' ? out : JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
+    let bubble = null, wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false), round = 0;
     $('#status').textContent = 'думаю…';
+    const trim = () => { let t = cturns.slice(); while (JSON.stringify(t).length > 200000 && t.length > 1) t.shift(); while (t.length && t[0].role !== 'user') t.shift(); return t; };
+    // чертежи и фото — сложная задача: просим модель посильнее (если платформа не примет — повторяем без этого)
+    let tier = PDFPAGES.has() || images.length ? 'complex' : null;
     try {
-      const opts = { cache: false, onText: ({ text: t }) => { wait.remove(); if (!bubble) bubble = add('a', '', false); bubble.innerHTML = md(t); $('#msgs').scrollTop = 1e9; } };
-      if (tools.length) opts.tools = tools; if (images.length) opts.images = images;
-      const res = await SAMPLE(toRealm([{ role: 'user', content: RULES() }, ...turns]), toRealm(opts));
-      cturns.push({ role: 'assistant', content: res.text });
-      if (bubble) { log.push(['a', bubble.innerHTML]); } else add('a', md(res.text));
-      if (res.truncated) add('tool', 'Ответ обрезан по длине — попросите продолжить.');
+      for (let imgs = images; ; round++) {
+        bubble = null;
+        const opts = { cache: false, onText: ({ text: t }) => { wait.remove(); if (!bubble) bubble = add('a', '', false); bubble.innerHTML = md(t); $('#msgs').scrollTop = 1e9; } };
+        if (tools.length) opts.tools = tools; if (imgs.length) opts.images = imgs; if (tier) opts.modelTier = tier;
+        let res;
+        try { res = await SAMPLE(toRealm([{ role: 'user', content: RULES() }, ...(round ? trim() : turns)]), toRealm(opts)); }
+        catch (e) { if (tier && e && !e.text && !/rate_limited|not_granted|cancelled|session_expired/.test(e.code || '')) { tier = null; delete opts.modelTier; pend.length = 0; pendCap.length = 0; res = await SAMPLE(toRealm([{ role: 'user', content: RULES() }, ...(round ? trim() : turns)]), toRealm(opts)); } else throw e; }
+        cturns.push({ role: 'assistant', content: res.text || '…' });
+        if (bubble) { log.push(['a', bubble.innerHTML]); } else if (res.text) add('a', md(res.text));
+        if (res.truncated) add('tool', 'Ответ обрезан по длине — попросите продолжить.');
+        // инструменты запросили картинки (листы PDF, фото) — отправляем их следующим сообщением, модель продолжает работу
+        if (!pend.length || round >= 5) break;
+        imgs = pend.splice(0); const cap = pendCap.splice(0).join('; ');
+        cturns.push({ role: 'user', content: `[Картинки, которые ты запросил инструментами (${cap}), — во вложении этого сообщения, по порядку вызовов. Продолжай задачу с того места, где остановился.]` });
+        add('tool', '⚙ передаю картинки: ' + esc(cap)); wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false); $('#status').textContent = 'смотрю…';
+      }
     } catch (e) {
       wait.remove();
       if (e && e.text && bubble) { bubble.innerHTML = md(e.text); log.push(['a', bubble.innerHTML]); cturns.push({ role: 'assistant', content: e.text }); }
-      else { cturns.pop(); if (text && !$('#inp').value) $('#inp').value = text; atts = sentAtts; drawAtts(); }
+      else if (!round) { cturns.pop(); if (text && !$('#inp').value) $('#inp').value = text; atts = sentAtts; drawAtts(); }
       if (!e || e.code !== 'cancelled') add('a', '⚠ ' + esc(ERR[e && e.code] || ('Ошибка: ' + ((e && (e.message || e.code)) || e))));
     }
     wait.remove(); try { localStorage.setItem(CKEY, JSON.stringify({ cturns, log: log.slice(-200) })); } catch (e) { }
