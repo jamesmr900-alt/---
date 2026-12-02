@@ -274,3 +274,4 @@
   - Radity Dim Smart: переключатель на корпусе — фиксированная ЦТ 2700 / 4000 / 6500 K или Smart; можно комплектовать вместо обычного Radity, если подходит одна из этих ЦТ (правило в SYSTEM и базе знаний).
   - Барсик: SYSTEM (2 правила), тема базы знаний `системы-48в-mix`, driver_pick отвечает по Parity/Radity/Basity/Axity.
   - Проверено Playwright: ZigBee — Radity Dim Smart и Basity → TRA086DR-100W-DSZ-B вместо TRA086DR-100B / 831006, Parity и обычный Radity — выключатель, блоки остались; RF — 710101 + блоки из КП (варианты UNION / Bluetooth). Регресс: замена блоков 24 В, control_tracks_dali, artifact_limits — ок.
+- **02.12.2026 (15).** Блоки Basity TRA172DR-…-DD «Dali» и TRA172DR-…-DS «Smart» управляют MIX так же, но выводятся из ассортимента (заказчик) — в подбор не добавляем, в базе знаний пометка «не предлагать».
