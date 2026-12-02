@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021258">
+<link rel="stylesheet" href="css/app.css?v=202612021335">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,19 +45,19 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612021258"></script>
-<script src="js/agent-def.js?v=202612021258"></script>
-<script src="js/eng-kb.js?v=202612021258"></script>
-<script src="js/pdf-pages.js?v=202612021258"></script>
-<script src="js/engine.js?v=202612021258"></script>
-<script src="js/kits.js?v=202612021258"></script>
-<script src="js/devices-lib.js?v=202612021258"></script>
-<script src="js/scheme.js?v=202612021258"></script>
-<script src="js/help.js?v=202612021258"></script>
-<script src="js/help-content.js?v=202612021258"></script>
-<script src="js/ui.js?v=202612021258"></script>
-<script src="js/docs.js?v=202612021258"></script>
-<script type="module" src="js/viz3d.js?v=202612021258"></script>
+<script src="js/config.js?v=202612021335"></script>
+<script src="js/agent-def.js?v=202612021335"></script>
+<script src="js/eng-kb.js?v=202612021335"></script>
+<script src="js/pdf-pages.js?v=202612021335"></script>
+<script src="js/engine.js?v=202612021335"></script>
+<script src="js/kits.js?v=202612021335"></script>
+<script src="js/devices-lib.js?v=202612021335"></script>
+<script src="js/scheme.js?v=202612021335"></script>
+<script src="js/help.js?v=202612021335"></script>
+<script src="js/help-content.js?v=202612021335"></script>
+<script src="js/ui.js?v=202612021335"></script>
+<script src="js/docs.js?v=202612021335"></script>
+<script type="module" src="js/viz3d.js?v=202612021335"></script>
 <script>
 (async function () {
   'use strict';
@@ -398,7 +398,9 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       return (i.articles || []).slice(0, 40).map(a => {
         let d = window.MT_DRIVERS[a]; const x = MT.get(a);
         if (!d && x && (/Shelf/i.test(x.c || '') || /линейные светильники/i.test(x.se || '') || /(^|\s)(FLARITY|ARITY|LEVITY)(\s|$)/i.test(x.c || ''))) d = { t: 'CV24' };
-        if (!d && x && /EXILITY|PARITY|BASITY/i.test(x.c || '')) d = { t: 'CV48' };
+        if (x && /PARITY/i.test(x.c || '') || x && /RADITY/i.test(x.c || '') && !/Dim Smart/i.test(x.n || '')) return { article: a, power: 'CV48', note: 'Parity / обычный Radity: 48 В, внешним диммером не управляется — только вкл/выкл (реле или выключатель до блока). Для диммирования — Radity Dim Smart (переключатель: 2700 / 4000 / 6500 K или Smart).' };
+        if (x && (/BASITY|AXITY/i.test(x.c || '') || /RADITY/i.test(x.c || '') && /Dim Smart/i.test(x.n || ''))) return { article: a, power: 'CV48 MIX', note: 'Basity / Axity / Radity Dim Smart: ШИМ + ЦТ направлением тока, вся линия сразу. ZigBee — блок Radity Dim Smart TRA086DR-100W/200W-DSZ вместо обычного блока; RF — 710101 (200 Вт) + блок 48 В; Bluetooth — 780101 (150 Вт) + блок 48 В. DALI/TRIAC нет.' };
+        if (!d && x && /EXILITY/i.test(x.c || '')) d = { t: 'CV48' };
         if (!d) return { article: a, error: 'нет данных о драйвере (ни в таблице драйверов, ни на maytoni.ru) — спроси ток (мА) и мощность драйвера из паспорта' + (x && x.w ? `; мощность светильника ${x.w} Вт` : '') };
         if (d.t !== 'CC') return { article: a, power: d.t, note: d.t === 'AC' ? 'драйвер на плате (DOB) — заменить нельзя; управление: реле или TRIAC, если диммируется' : `питание постоянным ${d.t.slice(2)} В — это не драйвер: обычный блок питания ИЛИ управляемый блок (DALI / TRIAC) вместо него, ИЛИ блок + диммер нужного протокола` };
         const c = d.ma, w = d.w || (x && x.w) || null, n = d.n || 1, per = w ? w / n : null;

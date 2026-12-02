@@ -18,6 +18,11 @@
   const KIT = {
     // TRIAC
     triacPanel: many(['731003', '731004', '731005'], { name: 'Роторная панель TRIAC', perCh: 200, ch: 1, phase: true }),
+    // 48 В MIX (Basity, Axity, Radity Dim Smart): ШИМ + оттенок белого направлением тока
+    radityDSZ: [add('TRA086DR-100W-DSZ-B', { name: 'Блок питания Radity Dim Smart ZigBee 48 В 100 Вт', volts: { 48: 100 } }), add('TRA086DR-100W-DSZ-W', { name: 'Блок питания Radity Dim Smart ZigBee 48 В 100 Вт', volts: { 48: 100 } }),
+      add('TRA086DR-200W-DSZ-B', { name: 'Блок питания Radity Dim Smart ZigBee 48 В 200 Вт', volts: { 48: 200 } }), add('TRA086DR-200W-DSZ-W', { name: 'Блок питания Radity Dim Smart ZigBee 48 В 200 Вт', volts: { 48: 200 } })],
+    union48: [add('710101', { name: 'Контроллер UNION (RF) MIX 48 В', volts: { 48: 200 } })],
+    bt48: [add('780101', { name: 'Контроллер Bluetooth Mesh MIX 48 В', volts: { 48: 150 } })],
     triacCV: [add('731001', { name: 'Контроллер TRIAC', volts: { 12: 180, 24: 360, 48: 720 } })],
     triacPSU: PD.TRIAC_PSU.map(([sku, ser, w, ip]) => add(sku, { name: 'Источник напряжения 24 В с диммированием TRIAC (' + ser + ')', volts: { 24: w }, ip })),
     triacDriver: [

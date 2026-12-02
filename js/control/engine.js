@@ -24,7 +24,11 @@
     strip_nc:    { cat: 'strip', label: 'Лента без управления', cv: true, feats: ['onoff'] },
     track230:    { cat: 'track', label: 'Трековая система 230 В', v230: true, feats: ['onoff', 'dim'] },
     track24:     { cat: 'track', label: 'Трековая система 24 В', cv: true, volt: 24, feats: ['onoff', 'dim'] },
-    track48:     { cat: 'track', label: 'Трековая система 48 В', volt: 48, feats: ['onoff', 'dim', 'cct'] }
+    track48:     { cat: 'track', label: 'Трековая система 48 В', volt: 48, feats: ['onoff', 'dim', 'cct'] },
+    // Parity и обычные светильники Radity: внешним диммером 48 В не управляются — только вкл/выкл до блока питания
+    track48nd:   { cat: 'track', label: 'Система 48 В без диммирования (Parity, Radity)', v230: true, volt: 48, feats: ['onoff'] },
+    // Basity, Axity, Radity Dim Smart: ШИМ-диммирование, оттенок белого — направлением тока; контроллеры MIX 48 В
+    cct48:       { cat: 'track', label: 'Система 48 В MIX (Basity, Axity, Radity Dim Smart)', volt: 48, feats: ['onoff', 'dim', 'cct'] }
   };
   const TITLES = { ZIGBEE: 'ZigBee', WIFI: 'Wi-Fi', DALI: 'DALI', TRIAC: 'TRIAC', RF: 'RF ШИМ', SWITCH: 'Обычный выключатель', SPI: 'SPI' };
   const SYSTEM = ['ZIGBEE', 'WIFI', 'DALI'];
@@ -70,8 +74,15 @@
       if (s.phaseDim !== 'yes') pending.push(srcName(s) + ': подтвердите поддержку диммирования TRIAC (диммируемые лампы или светильники).');
       return null;
     };
-    const onlySwitchKinds = ['led_fixed'];
+    const onlySwitchKinds = ['led_fixed', 'track48nd'];
     if (method === 'SWITCH') return n.onlyOnOff || n.unknown ? ok() : no('Обычный выключатель только включает и выключает свет.');
+    if (s.kind === 'track48nd' && !n.onlyOnOff && !n.unknown) return no(srcName(s) + ': Parity и обычные светильники Radity внешним диммером 48 В не управляются — только включение и выключение. Для диммирования и оттенка белого — светильники Radity Dim Smart.');
+    if (s.kind === 'cct48') {
+      if (n.rgb) return no(srcName(s) + ': цвет RGB не поддерживается.');
+      if (method === 'RF' || method === 'ZIGBEE') return ok();
+      if (method === 'TRIAC') return no(srcName(s) + ': ШИМ 48 В — TRIAC не подходит.');
+      return n.onlyOnOff || n.unknown ? ok() : no(srcName(s) + ': яркость и оттенок белого — только ZigBee (блок Radity Dim Smart), RF UNION 710101 или Bluetooth 780101; ' + TITLES[method] + ' — только включение и выключение.');
+    }
     if (s.kind === 'strip_nc') return ['WIFI', 'ZIGBEE', 'DALI'].includes(method) ? ok() : no('Лента не управляется контроллерами — только включение и выключение по сети 230 В.');
     if (onlySwitchKinds.includes(s.kind) && !n.onlyOnOff && !n.unknown) return no(srcName(s) + ': драйвер встроен в корпус и не заменяется — возможно только включение и выключение.');
 
@@ -625,6 +636,21 @@
         else if (m === 'DALI') { relayZones.push({ name: zone.name, load: zone.load }); zone.items.push(generic('Канал релейного модуля DALI', 'По сети 230 В перед блоком питания.')); dali.zones.push({ id: zone.id, roomId: room.id, name: zone.name, addr: 0 }); }
         else zone.items.push(generic('Обычный настенный выключатель', 'Перед блоком питания.'));
         push(zone.items, psu(s));
+        continue;
+      }
+      // Системы 48 В MIX: блок Radity Dim Smart (ZigBee) вместо обычного блока, или блок 48 В + контроллер UNION (RF) / Bluetooth
+      if (s.kind === 'cct48') {
+        const onoff = !dim;
+        if (m === 'ZIGBEE' && !onoff) { zone.items.push(item('Блок питания Radity Dim Smart ZigBee 48 В — вместо обычного блока', byLoad(KIT.radityDSZ, 48, zone.load), { managed: true }));
+          zone.notes.push('Один блок Dim Smart управляет сразу всеми светильниками своей линии: яркость — ШИМ, оттенок белого — направлением тока. На линии только светильники Dim Smart (Radity), Basity, Axity MIX. Нужен ZigBee-хаб.'); }
+        else if (m === 'RF' && !onoff) {
+          zone.variants.push({ title: 'Вариант 1 — контроллер RF UNION (пульт)', items: [item('Контроллер UNION MIX 48 В', byLoad(KIT.union48, 48, zone.load)), psu(s)].filter(Boolean) });
+          zone.variants.push({ title: 'Вариант 2 — контроллер Bluetooth (пульт серии)', items: [item('Контроллер Bluetooth Mesh MIX 48 В', byLoad(KIT.bt48, 48, zone.load)), psu(s)].filter(Boolean) });
+          zone.notes.push('Контроллер ставится между блоком 48 В и линией и управляет ею целиком: яркость — ШИМ, оттенок белого — направлением тока.'); }
+        else if (m === 'WIFI') { (wifiSw[room.id] = wifiSw[room.id] || []).push({ name: zone.name, load: zone.load, neutral: s.neutral }); zone.items.push(generic('Канал Wi-Fi-выключателя', 'По сети 230 В перед блоком питания.')); push(zone.items, psu(s)); }
+        else if (m === 'DALI') { relayZones.push({ name: zone.name, load: zone.load }); zone.items.push(generic('Канал релейного модуля DALI', 'По сети 230 В перед блоком питания.')); dali.zones.push({ id: zone.id, roomId: room.id, name: zone.name, addr: 0 }); push(zone.items, psu(s)); }
+        else if (m === 'ZIGBEE') { zone.items.push(generic('ZigBee-выключатель', 'По сети 230 В перед блоком питания.')); push(zone.items, psu(s)); }
+        else { zone.items.push(generic('Обычный настенный выключатель', 'Перед блоком питания 48 В.')); push(zone.items, psu(s)); }
         continue;
       }
       if (s.kind === 'track24') zone.items.push(maytoniSystem('Например, магнитная трековая система Flarity 24 В', 'Система Maytoni. Шинопровод и светильники подбираются по каталогу системы; блок питания — ниже.'));

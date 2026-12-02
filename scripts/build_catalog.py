@@ -70,6 +70,11 @@ for x in d:
     if x['a'] in ('TRA034DR-300W-DD-W','TRA034DR-300W-DD-B') and not x.get('n'):
         x['n']='Источник напряжения встраиваемый Exility 48В, 300Вт универсальный, '+('белый' if x['a'].endswith('W') else 'черный')
         x.setdefault('c','Блоки питания 48В'); x.setdefault('comp','Магнитная трековая система 23мм EXILITY')
+# Radity Dim Smart: блок питания 48 В со встроенным управлением ZigBee (светильники Dim Smart, Basity, Axity — ШИМ и ЦТ направлением тока)
+for x in d:
+    if x['a'].startswith('TRA086DR-') and '-DSZ-' in x['a'] and not x.get('n'):
+        w = x['a'].split('-')[1].replace('W', ''); x['n'] = f'Источник напряжения встраиваемый Radity 48В, {w}Вт, Dim Smart ZigBee, ' + ('белый' if x['a'].endswith('W') else 'черный')
+        x.setdefault('c', 'Блоки питания 48В'); x.setdefault('comp', 'Магнитная трековая система 25мм RADITY'); x.setdefault('w', float(w)); x.setdefault('v', 'DC 48 В')
 # DALI: 721013 — ретранслятор (адреса), 721014 — усилитель длины шины (в прайсе ошибочно как источник напряжения)
 for x in d:
     if x['a']=='721013': x.update(n='Ретранслятор DALI — устройства за ним занимают один адрес (до 64 на выход)', t='усилитель', se='DALI', c='DALI'); x.pop('w',None)
