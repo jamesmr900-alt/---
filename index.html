@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021423">
+<link rel="stylesheet" href="css/app.css?v=202612021454">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -23,7 +23,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       <div class="msgs" id="msgs"></div>
       <div class="composer">
         <div class="chips" id="atts"></div>
-        <textarea id="inp" placeholder="Опишите объект: помещения, размеры, высота потолка, пожелания… Можно прикрепить план (PDF, фото) или КП (xlsx)."></textarea>
+        <textarea id="inp" placeholder="Опишите объект: помещения, размеры, высота потолка, пожелания… Можно прикрепить план (PDF, фото), КП (xlsx) или вставить скриншот (Ctrl+V)."></textarea>
         <div class="row">
           <label class="b ghost sm" style="display:inline-flex;flex-direction:row;cursor:pointer;color:var(--ink)">📎 Файл<input type="file" id="file" multiple accept=".pdf,image/*,.xlsx,.xls,.csv,.txt,.ldt" hidden></label>
           <button class="b ghost sm" id="newChat">Новый диалог</button>
@@ -45,20 +45,20 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612021423"></script>
-<script src="js/agent-def.js?v=202612021423"></script>
-<script src="js/eng-kb.js?v=202612021423"></script>
-<script src="js/analogs.js?v=202612021423"></script>
-<script src="js/pdf-pages.js?v=202612021423"></script>
-<script src="js/engine.js?v=202612021423"></script>
-<script src="js/kits.js?v=202612021423"></script>
-<script src="js/devices-lib.js?v=202612021423"></script>
-<script src="js/scheme.js?v=202612021423"></script>
-<script src="js/help.js?v=202612021423"></script>
-<script src="js/help-content.js?v=202612021423"></script>
-<script src="js/ui.js?v=202612021423"></script>
-<script src="js/docs.js?v=202612021423"></script>
-<script type="module" src="js/viz3d.js?v=202612021423"></script>
+<script src="js/config.js?v=202612021454"></script>
+<script src="js/agent-def.js?v=202612021454"></script>
+<script src="js/eng-kb.js?v=202612021454"></script>
+<script src="js/analogs.js?v=202612021454"></script>
+<script src="js/pdf-pages.js?v=202612021454"></script>
+<script src="js/engine.js?v=202612021454"></script>
+<script src="js/kits.js?v=202612021454"></script>
+<script src="js/devices-lib.js?v=202612021454"></script>
+<script src="js/scheme.js?v=202612021454"></script>
+<script src="js/help.js?v=202612021454"></script>
+<script src="js/help-content.js?v=202612021454"></script>
+<script src="js/ui.js?v=202612021454"></script>
+<script src="js/docs.js?v=202612021454"></script>
+<script type="module" src="js/viz3d.js?v=202612021454"></script>
 <script>
 (async function () {
   'use strict';
@@ -162,9 +162,22 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     }
     return [{ type: 'text', text: `Вложение: ${name}\n${(await file.text()).slice(0, 40000)}` }];
   }
-  function drawAtts() { $('#atts').innerHTML = atts.map((a, i) => `<span class="chip">${esc(a.name)}<button data-i="${i}">✕</button></span>`).join('');
+  function drawAtts() { const I = $('#inp'); if (!atts.length && I.dataset.ph0) I.placeholder = I.dataset.ph0; $('#atts').innerHTML = atts.map((a, i) => `<span class="chip">${esc(a.name)}<button data-i="${i}">✕</button></span>`).join('');
     $('#atts').querySelectorAll('button').forEach(b => b.onclick = () => { atts.splice(+b.dataset.i, 1); drawAtts(); }); }
   $('#file').onchange = e => { for (const f of e.target.files) atts.push(f); e.target.value = ''; drawAtts(); };
+  // Скриншот или картинка из буфера (Ctrl+V / ⌘V) и перетаскивание файлов в поле ввода — как вложение
+  const stamp = () => new Date().toTimeString().slice(0, 8).replace(/:/g, '-');
+  $('#inp').addEventListener('paste', e => {
+    const items = [...((e.clipboardData && e.clipboardData.items) || [])].filter(it => it.kind === 'file');
+    if (!items.length) return;                                   // обычный текст — вставляется как обычно
+    e.preventDefault();
+    items.forEach((it, k) => { const f = it.getAsFile(); if (!f) return;
+      const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      atts.push(f.name && f.name !== 'image.png' ? f : new File([f], `скриншот-${stamp()}${k ? '-' + k : ''}.${ext}`, { type: f.type || 'image/png' })); });
+    const I = $('#inp'); I.dataset.ph0 = I.dataset.ph0 || I.placeholder; drawAtts(); I.placeholder = 'Картинка добавлена — допишите вопрос и нажмите «Отправить»';
+  });
+  $('#inp').addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+  $('#inp').addEventListener('drop', e => { const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (!fs.length) return; e.preventDefault(); fs.forEach(f => atts.push(f)); drawAtts(); });
 
   /* ---------- Инструменты (выполняются в браузере) ---------- */
   const short = x => x && { article: x.a, name: x.n, group: x.g, type: x.t, series: x.se, color: x.col, W: x.w, lm: x.lm, angle: x.ang, K: x.k, IP: x.ip, cap: x.cap,
