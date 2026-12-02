@@ -1,0 +1,30 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch(); const p = await b.newPage({ acceptDownloads: true });
+p.on('pageerror', e => console.log('ERR', e.message));
+const MAX = +process.argv[2] || 16;
+await p.addInitScript(MAX => {
+  const plain = o => o && Object.getPrototypeOf(o) === Object.prototype;
+  const depth = v => { if (!v || typeof v !== 'object') return 0; let m = 0; for (const k of Object.keys(v)) m = Math.max(m, depth(v[k])); return m + 1; };
+  const bytes = t => new TextEncoder().encode(t).length;
+  const check = (v, path, errs) => { if (!v || typeof v !== 'object') return; for (const k of Object.keys(v)) { if (k === 'description' && typeof v[k] === 'string' && bytes(v[k]) > 1024) errs.push(path + '.description ' + bytes(v[k]) + 'B'); check(v[k], path + '.' + k, errs); } };
+  window.claude = { use: async n => { if (n !== 'sample') return null; const f = async (input, opts) => {
+    if (!plain(opts)) throw new Error('options must be a plain object');
+    if (opts.tools.length > MAX) throw new Error('too many tools ' + opts.tools.length);
+    const errs = [];
+    opts.tools.forEach((t, i) => { if (!/^[a-zA-Z0-9_-]{1,64}$/.test(t.name)) errs.push('name ' + t.name); if (bytes(t.description) > 1024) errs.push(`tools[${i}] (${t.name}): description ${bytes(t.description)}B`);
+      if (depth(t.inputSchema) > 8) errs.push(`tools[${i}] (${t.name}): depth ${depth(t.inputSchema)}`); check(t.inputSchema, t.name, errs); });
+    if (errs.length) throw new Error(errs.join('; '));
+    const T = Object.fromEntries(opts.tools.map(t => [t.name, t]));
+    await T.kp_set.execute({ title: 'Тест', rows: [{ room: 'Кухня', article: 'DL002-GU10-01-W', qty: 6 }] });
+    await T.kp_excel.execute({}); const s = await T.send_to_tools.execute({ rooms: [{ name: 'Кухня', L: 4, W: 3 }] });
+    const h = T.more_tools ? await T.more_tools.execute({ tool: 'draw_scheme', help: true }) : 'нет more_tools';
+    const txt = 'OK n=' + opts.tools.length + ' | more: ' + String(h).slice(0, 100);
+    opts.onText && opts.onText({ text: txt, delta: '' }); return { text: txt, truncated: false }; };
+    f.limits = async () => ({ tools: { maxCount: MAX }, images: { maxCount: 4 } }); return f; } };
+}, MAX);
+await p.goto('http://localhost:8790/index.html'); await p.waitForSelector('#inp'); await p.waitForTimeout(2500);
+await p.fill('#inp', 'Выгрузи КП в EXCEL'); await p.click('#send'); await p.waitForTimeout(4000);
+console.log(MAX, await p.evaluate(() => [...document.querySelectorAll('.msgs > *')].slice(-2).map(e => e.textContent.trim().slice(0, 300))));
+const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=⬇ Скачать КП в Excel').catch(() => null)]);
+console.log('download', dl && dl.suggestedFilename());
+await b.close();

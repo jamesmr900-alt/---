@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612020908">
+<link rel="stylesheet" href="css/app.css?v=202612020912">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,18 +45,18 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612020908"></script>
-<script src="js/agent-def.js?v=202612020908"></script>
-<script src="js/eng-kb.js?v=202612020908"></script>
-<script src="js/engine.js?v=202612020908"></script>
-<script src="js/kits.js?v=202612020908"></script>
-<script src="js/devices-lib.js?v=202612020908"></script>
-<script src="js/scheme.js?v=202612020908"></script>
-<script src="js/help.js?v=202612020908"></script>
-<script src="js/help-content.js?v=202612020908"></script>
-<script src="js/ui.js?v=202612020908"></script>
-<script src="js/docs.js?v=202612020908"></script>
-<script type="module" src="js/viz3d.js?v=202612020908"></script>
+<script src="js/config.js?v=202612020912"></script>
+<script src="js/agent-def.js?v=202612020912"></script>
+<script src="js/eng-kb.js?v=202612020912"></script>
+<script src="js/engine.js?v=202612020912"></script>
+<script src="js/kits.js?v=202612020912"></script>
+<script src="js/devices-lib.js?v=202612020912"></script>
+<script src="js/scheme.js?v=202612020912"></script>
+<script src="js/help.js?v=202612020912"></script>
+<script src="js/help-content.js?v=202612020912"></script>
+<script src="js/ui.js?v=202612020912"></script>
+<script src="js/docs.js?v=202612020912"></script>
+<script type="module" src="js/viz3d.js?v=202612020912"></script>
 <script>
 (async function () {
   'use strict';
@@ -669,10 +669,12 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     if (maxT && all.length > maxT) {
       const head = all.slice(0, maxT - 1), rest = all.slice(maxT - 1);
       const flat = sch => Object.entries((sch && sch.properties) || {}).map(([k, f]) => k + (f.type ? ':' + f.type : '') + (f.enum ? '[' + f.enum.join('|') + ']' : '')).join(', ');
-      TOOLS.more_tools = i => { const n = i.tool, d = rest.find(x => x.name === n); if (!d) return { error: 'нет инструмента ' + n + '. Есть: ' + rest.map(x => x.name).join(', ') }; return TOOLS[n](i.args || {}); };
       TOOL_LABEL.more_tools = 'работаю';
-      defs = head.concat([{ name: 'more_tools', description: ('Ещё инструменты (вызов: tool = имя, args = параметры): ' + rest.map(d => `${d.name}(${flat(d.input_schema)}) — ${d.description.slice(0, 160)}`).join(' || ')).slice(0, 4000),
-        input_schema: { type: 'object', properties: { tool: { type: 'string', enum: rest.map(d => d.name) }, args: { type: 'object', description: 'параметры выбранного инструмента' } }, required: ['tool'] } }]);
+      TOOLS.more_tools = i => { const n = i.tool, d = rest.find(x => x.name === n); if (!d) return { error: 'нет инструмента ' + n + '. Есть: ' + rest.map(x => x.name).join(', ') };
+        if (!i.args || !Object.keys(i.args).length) { const req = (d.input_schema && d.input_schema.required) || []; if (req.length || i.help) return { help: true, tool: n, description: d.description, parameters: d.input_schema, note: 'вызови more_tools ещё раз с tool и args' }; }
+        return TOOLS[n](i.args || {}); };
+      defs = head.concat([{ name: 'more_tools', description: 'Дополнительные инструменты: ' + rest.map(d => d.name).join(', ') + '. Вызов: tool = имя, args = параметры. Не знаешь параметры — вызови с help: true, придёт описание.',
+        input_schema: { type: 'object', properties: { tool: { type: 'string', enum: rest.map(d => d.name) }, args: { type: 'object', description: 'параметры инструмента' }, help: { type: 'boolean' } }, required: ['tool'] } }]);
     }
     // Артефакт Claude принимает схемы глубиной не больше 8 уровней: глубже — заменяем на «объект без описания полей» (описание сохраняем)
     const shallow = (v, d = 0) => { if (Array.isArray(v)) return v.map(x => shallow(x, d + 1)); if (!v || typeof v !== 'object') return v;
@@ -680,7 +682,10 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
         const fields = it.properties ? Object.entries(it.properties).map(([k, f]) => k + (f.type ? ':' + f.type : '') + (f.enum ? '[' + f.enum.join('|') + ']' : '') + (f.description ? ' — ' + f.description : '')).join('; ') : '';
         o.description = [v.description, fields && 'поля: ' + fields].filter(Boolean).join('. ').slice(0, 1500); if (o.type === 'array') o.items = { type: 'object' }; return o; }
       const o = {}; for (const k of Object.keys(v)) o[k] = shallow(v[k], d + 1); return o; };
-    const tools = defs.map(d => ({ name: d.name, description: d.description.slice(0, 1000), inputSchema: shallow(d.input_schema),
+    // Лимиты платформы артефакта: описание ≤ 1 КБ в байтах UTF-8 (кириллица — 2 байта на букву), вложенность схемы ≤ 8
+    const enc = new TextEncoder(), cut = (t, max = 1000) => { t = String(t || ''); if (enc.encode(t).length <= max) return t; let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (enc.encode(t.slice(0, m)).length <= max - 3) lo = m; else hi = m - 1; } return t.slice(0, lo) + '…'; };
+    const fitDesc = v => { if (Array.isArray(v)) return v.map(fitDesc); if (!v || typeof v !== 'object') return v; const o = {}; for (const k of Object.keys(v)) o[k] = k === 'description' && typeof v[k] === 'string' ? cut(v[k], 1000) : fitDesc(v[k]); return o; };
+    const tools = defs.map(d => ({ name: d.name, description: cut(d.description), inputSchema: fitDesc(shallow(d.input_schema)),
       execute: async input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name === 'more_tools' && input && input.tool || d.name] || (input && input.tool) || d.name)); let out = await TOOLS[d.name](input || {}); if (out && out.__blocks) out = out.__blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') + '\n(фото кандидатов в этом режиме не передаются — выбирай по названиям и серии)'; let r = typeof out === 'string' ? out : JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
     let bubble = null; const wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false);
     $('#status').textContent = 'думаю…';
