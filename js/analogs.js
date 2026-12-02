@@ -31,8 +31,9 @@ window.ANALOGS = (() => {
   async function photo(a) {
     if (ucache[a]) return ucache[a];
     const x = window.MT && MT.get(a);
-    if (!BUNDLE) return ucache[a] = (x && MT.imgOf(x, { size: 'low' })) || null;
     const I = await idx(), e = I.f[a];
+    // сайт: те же фото 448 px лежат файлами в data/ph (превью медиабанка часто отвечают 502); нет своего — крупное фото медиабанка
+    if (!BUNDLE) return ucache[a] = e ? 'data/ph/' + String(a).replace(/[^A-Za-z0-9._-]/g, '_') + '.webp' : (x && MT.imgOf(x, { size: 'high' })) || null;
     if (!e) return null;
     try { return ucache[a] = URL.createObjectURL(new Blob([await bytes(e[0], e[1], e[2])], { type: 'image/webp' })); } catch (er) { return null; }
   }
@@ -180,7 +181,7 @@ window.ANALOGS = (() => {
     return Object.entries(v).map(([article, votes]) => ({ article, votes })).sort((x, y) => y.votes - x.votes).slice(0, 12);
   }
   /** Есть ли фото (в артефакте — в пакетах) — для отбора образцов игры */
-  async function photoSet() { if (!BUNDLE) return null; const I = await idx(); return new Set(Object.keys(I.f)); }
+  async function photoSet() { const I = await idx(); return Object.keys(I.f).length ? new Set(Object.keys(I.f)) : null; }
   const extRefs = async () => { await loadShared(); return EXT; };
   return { present, photo, remembered, record, similarTo, photoSet, extRefs, BUNDLE, toks };
 })();
