@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Найди похожий</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021542">
+<link rel="stylesheet" href="css/app.css?v=202612021605">
 <style>
 /* Игра «Найди похожий»: пользователи без ИИ пополняют общую память аналогов Барсика.
    Образец — светильник каталога, 4 варианта другой серии того же типа; выбор пишется в ту же базу, что и выбор в чате Барсика. */
@@ -56,14 +56,14 @@
     <div id="lookOut" class="mute" style="margin-top:8px">Здесь видно, какие артикулы выбирали как похожие на заданный — без ИИ, по ответам пользователей.</div>
   </section>
 </main>
-<script src="js/config.js?v=202612021542"></script>
-<script src="js/engine.js?v=202612021542"></script>
-<script src="js/analogs.js?v=202612021542"></script>
+<script src="js/config.js?v=202612021605"></script>
+<script src="js/engine.js?v=202612021605"></script>
+<script src="js/analogs.js?v=202612021605"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые, треки, ленты', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод']], ['Все', null]];
+  const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые, треки, ленты', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод', 'блок питания', 'контроллер']], ['Все', null]];
   let EXT = [], POOL = [];      // POOL — весь каталог другого производителя без подборки (data/ext-pool.json)      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
   const extImg = u => /^(localhost|127\.)/.test(location.hostname) ? u : '/api/img?u=' + encodeURIComponent(u);
   let cat = 0, pool = [], cur = null, mine = 0, lock = false;
@@ -83,25 +83,23 @@
   let PHS = null;   // в артефакте — только артикулы, у которых есть фото в пакетах
   function buildPool() {
     const kinds = CATS[cat][1];
-    pool = MT.catalog.filter(x => !/^TRA/.test(x.a) && !/комплектующ|аксессуар|адаптер/i.test((x.t || '') + ' ' + (x.n || '')) && (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
+    pool = MT.catalog.filter(x => !/^TRA(?!.*DR)|^O-|^TRX|^TFC/.test(x.a) && x.g !== 'Outdoor' && !/комплектующ|аксессуар|адаптер|заглушк|коннектор|рассеивател|крепл|текстильн|уличн/i.test((x.t || '') + ' ' + (x.n || '')) && (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод', 'блок питания', 'контроллер'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
   }
   async function pickExt(fromPool) {
     const kinds = CATS[cat][1], L = (fromPool ? POOL : EXT).filter(r => !kinds || kinds.includes(r.kind));
     if (!L.length) return null;
     const r = L[Math.floor(Math.random() * L.length)];
-    let seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).sort(() => Math.random() - 0.5);
-    if (!seed.length) {      // без подборки: что уже выбирали люди + ближайшие по признакам того же типа
-      const voted = (await ANALOGS.similarTo('ext:' + r.id)).map(v => MT.get(v.article)).filter(Boolean).slice(0, 2);
-      const q = new Set(ANALOGS.toks([r.name, r.desc], r.kind)), same = pool.filter(x => MT.kind(x) === r.kind);
-      const sc = same.map(x => [x, ANALOGS.toks(tagsOf(x)).filter(w => q.has(w)).length + Math.random() * 0.9]).sort((a, b) => b[1] - a[1]).map(z => z[0]);
-      const used = new Set(voted.map(x => seriesOf(x))); seed = [...voted];
-      for (const x of [...sc.slice(0, 12), ...same.sort(() => Math.random() - 0.5)]) { if (seed.length >= 4) break; const se = seriesOf(x); if (!used.has(se)) { used.add(se); seed.push(x); } }
-      return seed.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: seed.slice(0, 4).sort(() => Math.random() - 0.5) } : null;
-    }
-    const items = seed.slice(0, 3), have = new Set(items.map(x => x.a));
-    const pool2 = pool.filter(x => MT.kind(x) === r.kind && !have.has(x.a));
-    const extra = seed[3] && Math.random() < 0.5 ? seed[3] : pool2[Math.floor(Math.random() * pool2.length)] || seed[3];
-    if (extra) items.push(extra);
+    // 1) стартовый аналог (подобран по параметрам / куратором) 2) что уже выбирали люди 3) ближайшие по признакам того же типа
+    const KEQ = { 'потолочный': ['потолочный', 'накладной'], 'накладной': ['накладной', 'потолочный'] }, ks = KEQ[r.kind] || [r.kind];
+    const seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).slice(0, 3);
+    const voted = (await ANALOGS.similarTo('ext:' + r.id)).map(v => MT.get(v.article)).filter(Boolean).slice(0, 2);
+    const q = new Set(ANALOGS.toks([r.name, r.desc], r.kind)), same = pool.filter(x => ks.includes(MT.kind(x)));
+    const sc = same.map(x => [x, ANALOGS.toks(tagsOf(x)).filter(w => q.has(w)).length + Math.random() * 0.9]).sort((a, b) => b[1] - a[1]).map(z => z[0]);
+    const items = [], have = new Set(), used = new Set();
+    const add = (x, force) => { if (items.length >= 4 || have.has(x.a)) return; const se = seriesOf(x); if (!force && used.has(se)) return; have.add(x.a); used.add(se); items.push(x); };
+    seed.forEach(x => add(x, true)); voted.forEach(x => add(x, true));
+    for (const x of [...sc.slice(0, 12), ...same.sort(() => Math.random() - 0.5)]) { if (items.length >= 4) break; add(x); }
+    for (const x of sc.slice(0, 12)) { if (items.length >= 4) break; add(x, true); }   // ленты/блоки одной серии — добираем без правила «разные серии»
     return items.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: items.sort(() => Math.random() - 0.5) } : null;
   }
   async function pickRound() {
