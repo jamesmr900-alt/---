@@ -49,7 +49,10 @@ window.ANALOGS = (() => {
     sharedP = (async () => {
       const out = [];
       const d = await db();
-      if (d) { try { const s = await Promise.race([d.collection('picks').orderBy('t', 'desc').limit(1000).get(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]); s.docs.forEach(x => out.push(x.data())); } catch (e) { } }
+      if (d) { try { let last = Infinity;      // до 5000 последних выборов, страницами по 1000
+        for (let k = 0; k < 5; k++) { let q = d.collection('picks').orderBy('t', 'desc').limit(1000); if (last !== Infinity) q = q.where('t', '<', last);
+          const s = await Promise.race([q.get(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]); s.docs.forEach(x => out.push(x.data()));
+          if (s.size < 1000) break; last = s.docs[s.docs.length - 1].data().t; } } catch (e) { } }
       else if (!BUNDLE) { try { const r = await fetch('/api/learn'); if (r.ok) (await r.json()).picks.forEach(p => out.push(p)); } catch (e) { } }
       SHARED = out; return out;
     })();
@@ -64,13 +67,17 @@ window.ANALOGS = (() => {
     else if (!BUNDLE) { try { await fetch('/api/learn', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev) }); } catch (e) { } }
   }
   /** Что пользователи выбирали для похожих запросов: выбор +сходство, «ничего не подошло» −0,3×сходство. */
-  async function remembered(tags, kind) {
+  async function remembered(tags, kind, arts = []) {
     await loadShared();
-    const q = toks(tags, kind); if (!q.length) return [];
+    const q = toks(tags, kind); if (!q.length && !arts.length) return [];
+    const A = new Set(arts);
     const seen = new Set(), score = {}, picks = {};
     for (const ev of [...local(), ...SHARED]) {
       const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(','); if (seen.has(key)) continue; seen.add(key);
       const t = ev.toks || [], inter = t.filter(w => q.includes(w)).length, sim = inter / (new Set([...t, ...q]).size || 1);
+      // игра «Найди похожий»: пользователи сочли X похожим на образец — если образец среди кандидатов, X тоже близок (и наоборот)
+      if (ev.chosen && ev.refArt && A.has(ev.refArt)) { score[ev.chosen] = (score[ev.chosen] || 0) + 0.6; picks[ev.chosen] = (picks[ev.chosen] || 0) + 1; }
+      if (ev.chosen && ev.refArt && A.has(ev.chosen)) { score[ev.refArt] = (score[ev.refArt] || 0) + 0.4; }
       if (sim < 0.25) continue;
       if (ev.chosen) { score[ev.chosen] = (score[ev.chosen] || 0) + sim; picks[ev.chosen] = (picks[ev.chosen] || 0) + 1; }
       if (ev.none) (ev.shown || []).forEach(a => { score[a] = (score[a] || 0) - 0.3 * sim; });
@@ -79,7 +86,7 @@ window.ANALOGS = (() => {
   }
   /** Порядок с учётом выбора пользователей: выбранное для похожего поднимается (сильно — на первое место). */
   async function rank(items, tags, kind) {
-    const mem = await remembered(tags, kind), ms = Object.fromEntries(mem.map(m => [m.article, m.score]));
+    const mem = await remembered(tags, kind, items.map(i => i.article)), ms = Object.fromEntries(mem.map(m => [m.article, m.score]));
     let list = items.slice();
     const top = mem.find(m => m.score >= 0.8 && m.picks > 0 && !list.some(i => i.article === m.article));
     if (top) list = [{ article: top.article, why: 'чаще всего выбирали пользователи для похожего запроса', mem: true }, ...list].slice(0, Math.max(4, items.length));
@@ -155,5 +162,18 @@ window.ANALOGS = (() => {
     });
     return { shown: list.map(i => i.article), window: modal ? 'окно поверх страницы' : 'в чате', remembered: mem.slice(0, 4) };
   }
-  return { present, photo, remembered, record, BUNDLE, toks };
+  /** Что пользователи выбирали как похожее на артикул (игра и чат): [{article, votes}] */
+  async function similarTo(a) {
+    await loadShared(); const v = {}, seen = new Set();
+    for (const ev of [...local(), ...SHARED]) {
+      const key = ev.t + '|' + ev.chosen + '|' + (ev.shown || []).join(','); if (seen.has(key)) continue; seen.add(key);
+      if (!ev.chosen) continue;
+      if (ev.refArt === a) v[ev.chosen] = (v[ev.chosen] || 0) + 1;
+      else if (ev.chosen === a && ev.refArt) v[ev.refArt] = (v[ev.refArt] || 0) + 1;
+    }
+    return Object.entries(v).map(([article, votes]) => ({ article, votes })).sort((x, y) => y.votes - x.votes).slice(0, 12);
+  }
+  /** Есть ли фото (в артефакте — в пакетах) — для отбора образцов игры */
+  async function photoSet() { if (!BUNDLE) return null; const I = await idx(); return new Set(Object.keys(I.f)); }
+  return { present, photo, remembered, record, similarTo, photoSet, BUNDLE, toks };
 })();

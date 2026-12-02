@@ -4,9 +4,9 @@
 set -e
 cd "$(dirname "$0")/.."
 rm -rf dist-artifact && mkdir -p dist-artifact
-git ls-files index.html tools.html css js vendor data | grep -v '^data/img/' | grep -v '\.txt$' | while read f; do mkdir -p "dist-artifact/$(dirname "$f")"; cp "$f" "dist-artifact/$f"; done
+git ls-files index.html tools.html game.html css js vendor data | grep -v '^data/img/' | grep -v '\.txt$' | while read f; do mkdir -p "dist-artifact/$(dirname "$f")"; cp "$f" "dist-artifact/$f"; done
 # фото каталога — с сайта на Vercel
-for h in dist-artifact/index.html dist-artifact/tools.html; do
+for h in dist-artifact/index.html dist-artifact/tools.html dist-artifact/game.html; do
   sed -i "s#<head>#<head><script>window.MT_IMG_BASE='https://barsikiss.vercel.app/';</script>#" "$h"
 done
 # xlsx — с CDN (файл содержит байты, которые хостинг артефактов не принимает как текст)
