@@ -56,6 +56,8 @@ window.ANALOGS = (() => {
           const s = await Promise.race([q.get(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]); s.docs.forEach(x => out.push(x.data()));
           if (s.size < 1000) break; last = s.docs[s.docs.length - 1].data().t; } } catch (e) { } }
       else if (!BUNDLE) { try { const r = await fetch('/api/learn'); if (r.ok) (await r.json()).picks.forEach(p => out.push(p)); } catch (e) { } }
+      // перенесённые выборы из другой базы (сайт ⇄ артефакт): data/picks-import.json — массив событий; повторы отсекаются по времени и составу
+      try { const r = await fetch('data/picks-import.json?v=' + (window.ASSET_V || '')); if (r.ok) (await r.json()).forEach(e => e && e.shown && out.push(e)); } catch (e) { }
       // стартовые знания: аналоги, подобранные к товарам других производителей (data/ext-refs.json), — с меньшим весом, чем выбор людей
       try { const R = await (await fetch('data/ext-refs.json?v=' + (window.ASSET_V || ''))).json(); EXT = R;
         R.forEach(r => (r.seed || []).forEach((a, k) => out.push({ seed: true, w: 0.5 * (1 - k * 0.12), refArt: 'ext:' + r.id, ref: r.name, kind: r.kind, toks: toks([r.name, r.desc], r.kind), chosen: a, t: 0 }))); } catch (e) { }
