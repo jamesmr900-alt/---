@@ -23,10 +23,17 @@
   function kpLoad() { try { return JSON.parse(localStorage.getItem(KEY)) || { title: 'КП', rows: [] }; } catch (e) { return { title: 'КП', rows: [] }; } }
   let KP = kpLoad();
   function kpSave() { try { localStorage.setItem(KEY, JSON.stringify(KP)); } catch (e) { } subs.forEach(f => f(KP)); }
+  const roomKey = r => String(r || '').trim().toLowerCase() || 'помещение';
+  /** Имя помещения так, как оно уже записано в списке (если такое помещение есть). */
+  const sameRoom = (list, room) => { const k = roomKey(room), hit = list.find(x => roomKey(x.room) === k); return hit ? hit.room : (room || ''); };
+  /** Вставить строку после последней строки того же помещения; нет такого помещения — в конец. */
+  function insertByRoom(list, row) { const k = roomKey(row.room); let at = -1; list.forEach((x, i) => { if (roomKey(x.room) === k) at = i; }); if (at < 0) list.push(row); else list.splice(at + 1, 0, row); return row; }
   const kp = {
     get: () => KP,
     set(rows, title) { KP = { title: title || KP.title || 'КП', rows: rows.map(r => Object.assign({ room: r.room || '', a: String(r.a || r.article || '').trim(), qty: +r.qty || 1 }, r.note ? { note: String(r.note) } : {})) }; kpSave(); },
-    add(rows) { for (const r of rows) { const a = String(r.a || r.article || '').trim(); const ex = KP.rows.find(x => x.a === a && x.room === (r.room || '')); if (ex) ex.qty += +r.qty || 1; else KP.rows.push(Object.assign({ room: r.room || '', a, qty: +r.qty || 1 }, r.note ? { note: String(r.note) } : {})); } kpSave(); },
+    // новая позиция встаёт сразу за последней строкой своего помещения (пустое и «Помещение» — одно и то же), иначе — в конец
+    add(rows) { for (const r of rows) { const a = String(r.a || r.article || '').trim(); const room = sameRoom(KP.rows, r.room); const ex = KP.rows.find(x => x.a === a && x.room === room); if (ex) { ex.qty += +r.qty || 1; continue; }
+      insertByRoom(KP.rows, Object.assign({ room, a, qty: +r.qty || 1 }, r.note ? { note: String(r.note) } : {})); } kpSave(); },
     update(i, patch) { Object.assign(KP.rows[i], patch); kpSave(); },
     remove(i) { KP.rows.splice(i, 1); kpSave(); },
     clear() { KP = { title: 'КП', rows: [] }; kpSave(); },
@@ -229,5 +236,5 @@
 
   function toast(msg) { let t = document.getElementById('mtToast'); if (!t) { t = document.createElement('div'); t.id = 'mtToast'; t.style.cssText = 'position:fixed;right:16px;bottom:16px;background:#1f2937;color:#fff;padding:10px 14px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.25);transition:opacity .3s'; document.body.appendChild(t); }
     t.textContent = msg; t.style.opacity = '1'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = '0'; }, 2600); }
-  window.MTUI = { toast, loadPhotometry, importPhotometry, clearUserPhotometry, pdfLines, pdfPageImage, loadPdfJs, TS, img, rowsHTML, warnHTML, saveFile, $, esc, rub, n1, kp, renderKP, roomCalc, drawMap, calcHTML, readKPFile };
+  window.MTUI = { insertByRoom, sameRoom, toast, loadPhotometry, importPhotometry, clearUserPhotometry, pdfLines, pdfPageImage, loadPdfJs, TS, img, rowsHTML, warnHTML, saveFile, $, esc, rub, n1, kp, renderKP, roomCalc, drawMap, calcHTML, readKPFile };
 })();

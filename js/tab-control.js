@@ -167,8 +167,10 @@
       const K = MTUI.kp.get(); let nr = 0;
       repl.forEach(r => { K.rows.forEach((x, i) => { if (x.a === r.replace && (x.room || 'Помещение') === (r.room || 'Помещение')) { MTUI.kp.update(i, { a: r.a }); nr++; } });
         if (window.PROJECT && PROJECT.data) PROJECT.data.rows.forEach(x => { if (x.a === r.replace && (x.room || 'Помещение') === (r.room || 'Помещение')) { x.a = r.a; x.note = (x.note ? x.note + '; ' : '') + 'управляемый аналог'; } }); });
-      MTUI.kp.add(rows.map(r => ({ room: r.room, a: r.a, qty: r.qty })));
-      if (window.PROJECT && PROJECT.data) { PROJECT.data.rows.push(...rows.map(r => ({ room: r.room || 'Весь объект', a: r.a, qty: r.qty, note: r.note, group: 'Управление' }))); try { localStorage.setItem('maytoni_project_v1', JSON.stringify(PROJECT.data)); } catch (er) { } }
+      // позиции управления — в то же помещение, рядом с его светильниками (а не в конец списка)
+      MTUI.kp.add(rows.map(r => ({ room: r.room, a: r.a, qty: r.qty, note: r.note })));
+      if (window.PROJECT && PROJECT.data) { const PR = PROJECT.data.rows; rows.forEach(r => { const room = r.room ? MTUI.sameRoom(PR, r.room) : 'Весь объект'; const ex = PR.find(x => x.room === room && x.a === r.a && x.group === 'Управление');
+        if (ex) ex.qty = (+ex.qty || 0) + (+r.qty || 1); else MTUI.insertByRoom(PR, { room, a: r.a, qty: r.qty, note: r.note, group: 'Управление' }); }); try { localStorage.setItem('maytoni_project_v1', JSON.stringify(PROJECT.data)); } catch (er) { } }
       e.target.textContent = `Добавлено: ${rows.length} поз.` + (nr ? `, заменено светильников: ${nr}` : ''); };
   }
   drawSrc();
