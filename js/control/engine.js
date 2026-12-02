@@ -451,13 +451,20 @@
     const pw = num(s.unitPower) !== null ? num(s.unitPower) / per : null;
     const units = num(s.units), qty = units ? units * per : 1;
     const lv = (() => { const m = String(s.ledV || '').replace(',', '.').match(/(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?/); if (!m) return null; const a = Number(m[1]), b = m[2] ? Number(m[2]) : a; return a > 0 ? [Math.min(a, b), Math.max(a, b)] : null; })();
-    if (c === null) return { skus: list.slice(0, 3), qty, notes: [], pending: ['Укажите рабочий ток светильника, мА — он указан на драйвере или в паспорте'] };
+    // ток неизвестен: не подставляем первый драйвер наугад — отбираем хотя бы по мощности (драйвер должен её тянуть)
+    if (c === null) {
+      const byP = pw !== null ? list.filter(sku => { const d = CATALOG[sku]; return d.power && d.power[1] >= pw && d.power[0] <= pw; }).sort((a, b) => CATALOG[a].power[1] - CATALOG[b].power[1]) : [];
+      return { skus: byP.slice(0, 3), qty, notes: byP.length ? ['Подобрано по мощности ' + fmt(pw) + ' Вт; ток не известен — проверьте по паспорту, что он входит в диапазон драйвера.'] : [],
+        pending: ['Укажите рабочий ток светильника, мА — он указан на драйвере или в паспорте'], issue: byP.length || pw === null ? undefined : 'Нет драйвера на ' + fmt(pw) + ' Вт' };
+    }
     const fit = []; let volBlocked = false;
     for (const sku of list) {
       const d = CATALOG[sku];
       if (c < d.current[0] || c > d.current[1]) continue;
       if (lv && d.vout && (lv[0] < d.vout[0] || lv[1] > d.vout[1])) { volBlocked = true; continue; }
-      if (pw !== null && d.power && (pw < d.power[0] || pw > d.power[1])) continue;
+      // мощность драйвера не меньше мощности светильника (штатного драйвера); если она не известна — ток × верхнее напряжение светодиодов
+      const need = pw !== null ? pw : lv ? c * lv[1] / 1000 : 0;
+      if (need && d.power && (need > d.power[1] || (pw !== null && pw < d.power[0]))) continue;
       let set = null;
       if (d.steps) { const st = d.steps.filter(x => x <= c); if (!st.length) continue; set = Math.max(...st); }
       fit.push({ sku, set, nfc: !!d.nfc });

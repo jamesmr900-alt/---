@@ -36,6 +36,9 @@
   const is48 = c => /магнит|48|низковольт/i.test(c || '') || MT.catalog.some(p => MT.kind(p) === 'блок питания' && String(p.comp || '').split(/;\s*/).includes(c) && /48/.test(p.n || ''));
   const FEAT = [['dim', 'яркость'], ['cct', 'оттенок белого'], ['rgb', 'цвет']];
   const isExility = x => /EXILITY/i.test(x && x.c || '');
+  // низковольтные 24 В системы (питание от блока 24 В): Flarity, Arity, Levity — трек 24 В (Basity — 48 В)
+  const is24 = c => /(^|\s)(FLARITY|ARITY|LEVITY)(\s|$)/i.test(c || '');
+  const lowv24 = x => /Shelf/i.test(x.c || '') || /линейные светильники/i.test(x.se || '') || /собственного производства/i.test(x.c || '') && /линейн/i.test(x.n || '');
   /** Управляемый аналог светильника Exility / Exility X: та же серия (TR030…), мощность и цвет, с DSZ (ZigBee) или DD2 (DALI) в артикуле. */
   function ctlAnalog(a, tag) {
     if (new RegExp('-' + tag + '(-|$)').test(a)) return a;
@@ -63,8 +66,10 @@
           if (m === 'MIX') s.features = ['onoff', 'dim', 'cct']; if (m === 'RGB' || m === 'RGBW') s.features = ['onoff', 'dim', 'rgb'];
           s.wpm = x.w || ''; s.voltage = f.volt ? f.volt.lo : 24; if (E.STRIPS[x.a]) s.stripSku = x.a; s._reel = (x.l || 5000) / 1000;
           const ml = String(r.note || '').match(/([\d.]+)\s*м/); s._len = ml ? +ml[1] : 0;
-        } else if (k === 'трековый' || k === 'трековый подвесной') { s.kind = is48(x.c) ? 'track48' : 'track230'; s.unitPower = x.w || ''; s.system = x.c || '';
+        } else if (k === 'трековый' || k === 'трековый подвесной') { s.kind = is24(x.c) ? 'track24' : is48(x.c) ? 'track48' : 'track230'; s.unitPower = x.w || ''; s.system = x.c || '';
           if (isExility(x)) { s.analogs = { DALI: ctlAnalog(x.a, 'DD2'), ZIGBEE: ctlAnalog(x.a, 'DSZ') }; s.name += ' · ' + (/EXILITY X/i.test(x.c) ? 'Exility X' : 'Exility'); } }
+        // светильники 24 В без своего драйвера: Shelf, линейные светильники собственного производства (ССП) — как лента: блок питания / блок DALI
+        else if (lowv24(x)) { s.kind = 'lowv'; s.voltage = 24; s.unitPower = x.w || ''; s.name += ' · 24 В — блок питания или управляемый блок, не драйвер'; }
         else if (DRV[x.a] && DRV[x.a].t !== 'CC') {
           const d = DRV[x.a];
           if (d.t === 'AC') {   // DOB: драйвер на плате, заменить нельзя
@@ -127,12 +132,16 @@
     if (!sources.length) $('#ctFromKp').click();
     if (!sources.length) return;
     try { ev = E.evaluate(project()); } catch (e) { $('#ctOut').innerHTML = `<div class="card note">Ошибка подбора: ${esc(e.message)}</div>`; return; }
-    chosen = 0; render();
+    chosen = 0; zv = {}; render();
   };
   const li = arr => (arr || []).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('');
-  function itemRow(it, room) {
+  // обычный блок питания 24 В (не управляемый): его заменяет блок DALI / TRIAC, если выбран вариант «управляемый блок»
+  const plainPSU24 = x => x && MT.kind(x) === 'блок питания' && /24\s*[ВV]/i.test(x.n || '') && !/DALI|TRIAC|диммир|ZigBee|Wi-?Fi|DSZ|DD2/i.test(x.n || '');
+  const managedV = v => v && /^Источник напряжения .*(DALI|TRIAC)|диммируемый блок|управляемый блок/i.test((v.title || '') + ' ' + ((v.items || [])[0] || {}).type);
+  let zv = {};      // выбранный вариант по зонам: { zoneId: index }
+  function itemRow(it, room, fl = {}) {
     const sku = (it.skus || []).find(a => MT.get(a)) || (it.skus || [])[0], x = sku && MT.get(sku);
-    if (sku && !it.generic) eqRows.push({ room: room || '', a: sku, qty: it.qty || 1, note: it.type, replace: it.replace || null });
+    if (sku && !it.generic) eqRows.push({ room: room || '', a: sku, qty: it.qty || 1, note: it.type, replace: it.replace || null, psu: /^Блок питания/.test(it.type || ''), managed: !!fl.managed, zone: fl.zone || null });
     return `<tr><td>${esc(room || 'Весь объект')}</td><td>${esc(it.type)}</td><td>${sku ? `<b>${esc(sku)}</b>${it.skus.length > 1 ? `<div class="mute">или ${esc(it.skus.slice(1, 4).join(', '))}</div>` : ''}` : '<span class="mute">по месту</span>'}</td>
       <td>${x ? esc((x.n || '').slice(0, 70)) : ''}</td><td class="num">${it.qty || 1}</td><td class="num">${x ? rub(x.p) : '—'}</td>
       <td class="mute">${esc([...(it.notes || []), ...(it.pending || [])].join(' '))}${it.issue ? `<div style="color:var(--bad)">${esc(it.issue)}</div>` : ''}</td></tr>`;
@@ -146,13 +155,19 @@
       ${x.pros && x.pros.length ? `<ul style="margin:6px 0;padding-left:18px;font-size:13px">${li(x.pros)}</ul>` : ''}${x.cons && x.cons.length ? `<div class="mute">Минусы:</div><ul style="margin:4px 0;padding-left:18px;font-size:12px">${li(x.cons)}</ul>` : ''}${x.caveats && x.caveats.length ? `<div class="mute">Особенности:</div><ul style="margin:4px 0;padding-left:18px;font-size:12px">${li(x.caveats)}</ul>` : ''}</div>`).join('') + '</div>';
     if (o.pending && o.pending.length) h += `<div class="note" style="margin-top:8px"><b>Уточнить:</b><ul style="margin:4px 0 0;padding-left:18px">${li([...new Set(o.pending)])}</ul></div>`;
     let eq; try { eq = E.buildEquipment(project(), o); } catch (e) { $('#ctOut').innerHTML = h + `<div class="note">Ошибка подбора оборудования: ${esc(e.message)}</div></div>`; return; }
-    eqRows = [];
+    eqRows = []; const zoneRoom = {}, zoneMan = {};
     let t = '<table class="t" style="margin-top:12px"><tr><th>Помещение</th><th>Что</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">РРЦ</th><th>Примечание</th></tr>';
     (eq.project || []).forEach(it => { t += itemRow(it, ''); });
     (eq.rooms || []).forEach(r => {
       (r.zones || []).forEach(z => { t += `<tr><td colspan="7" style="background:#f6f4ef"><b>${esc(r.name)}</b> · ${esc(z.name)} — ${esc(z.method || '')}${(z.pending || []).length ? ` <span class="mute">(${esc(z.pending.join(' '))})</span>` : ''}</td></tr>`;
-        (z.items || []).forEach(it => { t += itemRow(it, r.name); });
-        if ((z.variants || []).length) { const v = z.variants[0]; t += `<tr><td></td><td colspan="6" class="mute">${esc(v.title)}${z.variants.length > 1 ? ` (есть ещё ${z.variants.length - 1} вариант)` : ''}</td></tr>`; (v.items || []).forEach(it => { t += itemRow(it, r.name); }); } });
+        if ((z.items || []).some(it => /^Блок питания/.test(it.type || ''))) { zoneRoom[z.id] = r.name; zoneMan[z.id] = false; }
+        (z.items || []).forEach(it => { t += itemRow(it, r.name, { zone: z.id }); });
+        if ((z.variants || []).length) {
+          const vi = Math.min(zv[z.id] || 0, z.variants.length - 1), v = z.variants[vi], man = managedV(v);
+          t += `<tr><td></td><td colspan="6">${z.variants.length > 1 ? `<select data-zv="${esc(z.id)}">${z.variants.map((w, i) => `<option value="${i}"${i === vi ? ' selected' : ''}>${esc(w.title)}</option>`).join('')}</select>` : `<span class="mute">${esc(v.title)}</span>`}
+            <span class="mute">${man ? ' — блок питания 24 В из КП будет заменён этим блоком' : ' — блок питания из КП остаётся (если его нет — добавим)'}</span></td></tr>`;
+          zoneRoom[z.id] = r.name; zoneMan[z.id] = man;
+          (v.items || []).forEach(it => { t += itemRow(it, r.name, { zone: z.id, managed: man }); }); } });
       (r.roomItems || []).forEach(it => { t += itemRow(it, r.name); });
     });
     t += '</table>';
@@ -161,8 +176,24 @@
         : D.mode === 'lines' && D.lines.length > 1 ? `Линий DALI: ${D.lines.length} (${D.lines.map(l => l.rooms.join(', ') + ' — ' + l.addr + ' адр.').join('; ')}).` : D.over ? 'Превышен лимит 64 адресов / 16 групп.' : `В пределах ${D.limit} адресов на мастер-контроллер.`) + '</div>'; }
     h += t + `<div class="row" style="margin-top:10px"><button class="b" id="ctToKp">Оборудование управления → в КП</button><span class="mute">Позиции «по месту» и «уточнить» в КП не добавляются.</span></div></div>`;
     $('#ctOut').innerHTML = h;
-    $('#ctOut').querySelectorAll('[data-o]').forEach(d => d.onclick = () => { chosen = +d.dataset.o; render(); });
-    $('#ctToKp').onclick = e => { const all = eqRows.filter(r => MT.get(r.a)), repl = all.filter(r => r.replace), rows = all.filter(r => !r.replace);
+    $('#ctOut').querySelectorAll('[data-o]').forEach(d => d.onclick = () => { chosen = +d.dataset.o; zv = {}; render(); });
+    $('#ctOut').querySelectorAll('[data-zv]').forEach(sel => sel.onchange = () => { zv[sel.dataset.zv] = +sel.value; render(); });
+    $('#ctToKp').onclick = e => { const all = eqRows.filter(r => MT.get(r.a)), repl = all.filter(r => r.replace); let rows = all.filter(r => !r.replace);
+      // Блоки питания 24 В. Управляемый блок (DALI / TRIAC) ставится ВМЕСТО обычного блока из КП; диммер / контроллер — вместе с блоком из КП.
+      const K0 = MTUI.kp.get(), rk = r => String(r || '').trim().toLowerCase() || 'помещение';
+      const psuIn = room => K0.rows.filter(x => rk(x.room) === rk(room) && plainPSU24(MT.get(x.a)));
+      const rooms = [...new Set(Object.values(zoneRoom))]; let removed = 0, kept = [];
+      for (const room of rooms) {
+        const zs = Object.keys(zoneRoom).filter(id => zoneRoom[id] === room), man = zs.filter(id => zoneMan[id]);
+        const have = psuIn(room);
+        if (man.length && man.length === zs.length && have.length) {      // все 24 В зоны помещения — на управляемых блоках: обычные блоки убираем
+          const drop = new Set(have.map(x => x.a));
+          for (let i = K0.rows.length - 1; i >= 0; i--) if (rk(K0.rows[i].room) === rk(room) && drop.has(K0.rows[i].a)) { MTUI.kp.remove(i); removed++; }
+          if (window.PROJECT && PROJECT.data) PROJECT.data.rows = PROJECT.data.rows.filter(x => !(rk(x.room) === rk(room) && drop.has(x.a)));
+        } else if (man.length && have.length) kept.push(room);
+        // вариант «диммер / контроллер + блок»: блок из КП остаётся, второй не добавляем
+        if (have.length) rows = rows.filter(r => !(r.psu && rk(r.room) === rk(room) && !r.managed));
+      }
       // замена светильников Exility на управляемые аналоги — в КП и рабочем варианте
       const K = MTUI.kp.get(); let nr = 0;
       repl.forEach(r => { K.rows.forEach((x, i) => { if (x.a === r.replace && (x.room || 'Помещение') === (r.room || 'Помещение')) { MTUI.kp.update(i, { a: r.a }); nr++; } });
@@ -171,7 +202,8 @@
       MTUI.kp.add(rows.map(r => ({ room: r.room, a: r.a, qty: r.qty, note: r.note })));
       if (window.PROJECT && PROJECT.data) { const PR = PROJECT.data.rows; rows.forEach(r => { const room = r.room ? MTUI.sameRoom(PR, r.room) : 'Весь объект'; const ex = PR.find(x => x.room === room && x.a === r.a && x.group === 'Управление');
         if (ex) ex.qty = (+ex.qty || 0) + (+r.qty || 1); else MTUI.insertByRoom(PR, { room, a: r.a, qty: r.qty, note: r.note, group: 'Управление' }); }); try { localStorage.setItem('maytoni_project_v1', JSON.stringify(PROJECT.data)); } catch (er) { } }
-      e.target.textContent = `Добавлено: ${rows.length} поз.` + (nr ? `, заменено светильников: ${nr}` : ''); };
+      e.target.textContent = `Добавлено: ${rows.length} поз.` + (nr ? `, заменено светильников: ${nr}` : '') + (removed ? `, убрано обычных блоков питания: ${removed} (их заменили управляемые)` : '');
+      if (kept.length) MTUI.toast && MTUI.toast('В помещениях ' + kept.join(', ') + ' часть зон на управляемых блоках, часть — с диммером: обычные блоки питания оставлены, проверьте их количество.'); };
   }
   drawSrc();
   window.addEventListener('tab-shown', e => { if (e.detail === 'ctl' && !sources.length && (MTUI.kp.get().rows.length || (window.PROJECT && PROJECT.data))) $('#ctFromKp').click(); });

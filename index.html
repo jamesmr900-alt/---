@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021156">
+<link rel="stylesheet" href="css/app.css?v=202612021258">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,19 +45,19 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612021156"></script>
-<script src="js/agent-def.js?v=202612021156"></script>
-<script src="js/eng-kb.js?v=202612021156"></script>
-<script src="js/pdf-pages.js?v=202612021156"></script>
-<script src="js/engine.js?v=202612021156"></script>
-<script src="js/kits.js?v=202612021156"></script>
-<script src="js/devices-lib.js?v=202612021156"></script>
-<script src="js/scheme.js?v=202612021156"></script>
-<script src="js/help.js?v=202612021156"></script>
-<script src="js/help-content.js?v=202612021156"></script>
-<script src="js/ui.js?v=202612021156"></script>
-<script src="js/docs.js?v=202612021156"></script>
-<script type="module" src="js/viz3d.js?v=202612021156"></script>
+<script src="js/config.js?v=202612021258"></script>
+<script src="js/agent-def.js?v=202612021258"></script>
+<script src="js/eng-kb.js?v=202612021258"></script>
+<script src="js/pdf-pages.js?v=202612021258"></script>
+<script src="js/engine.js?v=202612021258"></script>
+<script src="js/kits.js?v=202612021258"></script>
+<script src="js/devices-lib.js?v=202612021258"></script>
+<script src="js/scheme.js?v=202612021258"></script>
+<script src="js/help.js?v=202612021258"></script>
+<script src="js/help-content.js?v=202612021258"></script>
+<script src="js/ui.js?v=202612021258"></script>
+<script src="js/docs.js?v=202612021258"></script>
+<script type="module" src="js/viz3d.js?v=202612021258"></script>
 <script>
 (async function () {
   'use strict';
@@ -387,6 +387,28 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       }
       return { strip: s.a, pitch: KITS.stripPitch(s), checked: out };
     },
+    // Драйвер к светильнику: ток в диапазоне драйвера И мощность драйвера не меньше мощности светильника (таблица драйверов заказчика + карточки maytoni.ru)
+    driver_pick: async i => {
+      if (!window.MT_DRIVERS) { try { window.MT_DRIVERS = await (await fetch('data/drivers.json?v=' + (window.ASSET_V || ''))).json(); } catch (e) { window.MT_DRIVERS = {}; } }
+      const T = { DT6: [['721029', 100, 500, 3, 10], ['721030', 200, 700, 3, 15], ['721031', 300, 850, 3, 25], ['721032', 600, 1200, 3, 36], ['PSL-DL40-S-150-300mA', 150, 300, 5, 12, '150/200/250/300'], ['PSL-DL40-S-350-500mA', 350, 500, 15, 20, '350/400/450/500'], ['PSL-DL40-S-550-700mA', 550, 700, 22, 28, '550/600/650/700'], ['PSL-DL40-S-750-900mA', 750, 900, 30, 40, '750/800/850/900'], ['PSL-DL40-S-950-1200mA', 950, 1200, 42, 50, '950…1200 шаг 50']],
+        DT8: [['721025', 100, 500, 3, 10], ['721026', 200, 700, 3, 15], ['721022', 250, 700, 3, 25], ['721027', 300, 850, 3, 25], ['721028', 600, 1200, 3, 36], ['721023', 500, 1400, 3, 45], ['721024', 500, 1500, 3, 65], ['PSL-DL40-3CCT-150-300mA', 150, 300, 5, 12, '150/200/250/300'], ['PSL-DL40-3CCT-350-500mA', 350, 500, 15, 20, '350/400/450/500'], ['PSL-DL40-3CCT-550-700mA', 550, 700, 22, 28, '550/600/650/700']],
+        TRIAC: [['PSL-TR40-150-300mA', 150, 300, 5, 12, '150/200/250/300'], ['PSL-TR40-350-500mA', 350, 500, 15, 20, '350/400/450/500'], ['PSL-TR40-550-700mA', 550, 700, 22, 28, '550/600/650/700'], ['PSL-TR40-750-900mA', 750, 900, 30, 40, '750/800/850/900'], ['PSL-TR40-950-1200mA', 950, 1200, 38, 50, '950/1000/1150/1200']],
+        ZIGBEE: [['771003', 100, 500, 3, 10], ['771004', 250, 700, 3, 25], ['771005', 500, 1200, 3, 65]] };
+      const prot = String(i.protocol || 'DT6').toUpperCase().replace('DALI', '').replace(/^\s*$/, 'DT6').trim() || 'DT6', list = T[prot] || T.DT6;
+      return (i.articles || []).slice(0, 40).map(a => {
+        let d = window.MT_DRIVERS[a]; const x = MT.get(a);
+        if (!d && x && (/Shelf/i.test(x.c || '') || /линейные светильники/i.test(x.se || '') || /(^|\s)(FLARITY|ARITY|LEVITY)(\s|$)/i.test(x.c || ''))) d = { t: 'CV24' };
+        if (!d && x && /EXILITY|PARITY|BASITY/i.test(x.c || '')) d = { t: 'CV48' };
+        if (!d) return { article: a, error: 'нет данных о драйвере (ни в таблице драйверов, ни на maytoni.ru) — спроси ток (мА) и мощность драйвера из паспорта' + (x && x.w ? `; мощность светильника ${x.w} Вт` : '') };
+        if (d.t !== 'CC') return { article: a, power: d.t, note: d.t === 'AC' ? 'драйвер на плате (DOB) — заменить нельзя; управление: реле или TRIAC, если диммируется' : `питание постоянным ${d.t.slice(2)} В — это не драйвер: обычный блок питания ИЛИ управляемый блок (DALI / TRIAC) вместо него, ИЛИ блок + диммер нужного протокола` };
+        const c = d.ma, w = d.w || (x && x.w) || null, n = d.n || 1, per = w ? w / n : null;
+        const fit = list.filter(([, lo, hi, pmin, pmax, steps]) => c >= lo && c <= hi && (per === null || (per <= pmax && per >= pmin)) && (!steps || steps.split(/[\/…]/).map(Number).includes(c) || /шаг/.test(steps)));
+        return { article: a, current_mA: c, driver_W: w, led_V: d.v ? d.v.join('–') : undefined, drivers_in_lamp: n, source: d.src === 'maytoni.ru' ? 'карточка maytoni.ru' : 'таблица драйверов',
+          fit: fit.map(f => ({ article: f[0], range_mA: f[1] + '–' + f[2], max_W: f[4], steps: f[5] })).slice(0, 3),
+          pick: fit[0] ? fit[0][0] : null, qty_per_lamp: n,
+          note: fit.length ? `ток выставить ${c} мА${/^72|^77/.test(fit[0][0]) ? ' (NFC)' : ''}; один светильник — один источник тока` : `нет драйвера ${prot} на ${c} мА и ${per} Вт — сообщи и предложи другой протокол или уточни у инженера` };
+      });
+    },
     pdf_pages: async i => { const { out, images } = await PDFPAGES.tool(i || {}); if (!images.length) return out;
       return { __blocks: [{ type: 'text', text: JSON.stringify(out) }].concat(await Promise.all(images.map(blobBlock))), __blobs: images }; },
     decor_lookup: async i => {
@@ -564,7 +586,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     },
   });
   window.MT_TOOLS = TOOLS;   // для тестов
-  const TOOL_LABEL = { pdf_pages: 'смотрю лист чертежа', kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
+  const TOOL_LABEL = { driver_pick: 'подбираю драйвер', pdf_pages: 'смотрю лист чертежа', kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
     draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах', send_to_tools: 'готовлю КП для Инструментов' };
 
@@ -648,7 +670,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     let all = window.MT_AGENT ? MT_AGENT.TOOLS.slice() : [];
     // Артефакт даёт ограниченное число инструментов (maxCount): порядок — по важности, КП (kp_*) всегда в начале.
     // Инструменты страницы tools_* нужны только в окошке на «Инструментах»; armenian_terms — когда в запросе армянский.
-    const PRIO = ['kp_get', 'kp_set', 'kp_add', 'kp_excel', 'send_to_tools', 'tools_state', 'search_catalog', 'get_items', 'find_analogs', 'find_analogs_by_description', 'room_calc', 'decor_lookup', 'track_kit', 'strip_kit',
+    const PRIO = ['kp_get', 'kp_set', 'kp_add', 'kp_excel', 'send_to_tools', 'tools_state', 'search_catalog', 'get_items', 'find_analogs', 'find_analogs_by_description', 'room_calc', 'decor_lookup', 'track_kit', 'strip_kit', 'driver_pick',
       'show_3d', 'check_kp_zones', 'engineering_guide', 'draw_scheme', 'show_photos', 'list_norms', 'strip_profile_check', 'product_media', 'scheme_library', 'armenian_terms'];
     const hy = /[\u0531-\u058F]/.test(text || '') || cturns.slice(-6).some(t => /[\u0531-\u058F]/.test(typeof t.content === 'string' ? t.content : ''));
     const rank = d => { if (/^tools_/.test(d.name) && d.name !== 'tools_state') return EMBED ? -100 + ['tools_page', 'tools_edit', 'tools_plan', 'tools_point', 'tools_click', 'tools_open', 'tools_load_kp'].indexOf(d.name) : 1000;
