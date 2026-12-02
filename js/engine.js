@@ -473,13 +473,16 @@
   }
   /** Экспорт КП в xlsx (нужен SheetJS как XLSX). */
   function kpToXlsx(XLSX, rows, title) {
-    const { lines } = priceKP(rows);
-    const aoa = [[title || 'Коммерческое предложение'], [], ['Помещение', 'Артикул', 'Наименование', 'Кол-во, шт', 'Цена (РРЦ), ₽', 'Сумма, ₽']];
-    lines.forEach((l, i) => { const r = i + 4; aoa.push([l.room || '', l.a, l.n, l.qty, l.p, { f: `D${r}*E${r}` }]); });
-    const last = lines.length + 3;
-    aoa.push(['Итого', '', '', { f: `SUM(D4:D${last})` }, '', { f: `SUMPRODUCT(D4:D${last},E4:E${last})` }]);
+    // формат заказчика: по помещениям, «Помещение (группа) | Артикул | Номенклатура | Кол-во | Комментарий к зоне», цены — справа
+    const { lines } = priceKP(rows), order = [];
+    lines.forEach(l => { const r = l.room || ''; if (!order.includes(r)) order.push(r); });
+    const sorted = order.flatMap(r => lines.filter(l => (l.room || '') === r));
+    const aoa = [[title || 'Коммерческое предложение'], [], ['Помещение (группа)', 'Артикул', 'Номенклатура', 'Кол-во', 'Комментарий к зоне', 'Цена (РРЦ), ₽', 'Сумма, ₽']];
+    sorted.forEach((l, i) => { const r = i + 4; aoa.push([l.room || '', l.a, l.n, l.qty, l.note || '', l.p, { f: `D${r}*F${r}` }]); });
+    const last = sorted.length + 3;
+    aoa.push(['Итого', '', '', '', '', '', { f: `SUM(G4:G${last})` }]);
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [{ wch: 26 }, { wch: 20 }, { wch: 60 }, { wch: 10 }, { wch: 14 }, { wch: 14 }];
+    ws['!cols'] = [{ wch: 26 }, { wch: 20 }, { wch: 60 }, { wch: 8 }, { wch: 40 }, { wch: 14 }, { wch: 14 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'КП');
     return wb;
   }

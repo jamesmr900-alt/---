@@ -5,8 +5,10 @@
         words(name, page, region); tool(input) → { text, images:[Blob] } для инструмента pdf_pages. */
 window.PDFPAGES = (() => {
   const docs = new Map();           // name → { buf, n, pages: [{ text, items: [{s,x,y}] , w, h }], pdf }
-  const KW = [[/щит|щуо|щр\b|щрн|щс\b|однолин|принципиальн/i, 5], [/подсветк|led|лент|трасс|неон/i, 4], [/dali|диммер|драйвер|блок\s*питан|реле|конвертер/i, 3],
-    [/звонков|кнопк|выключател/i, 2], [/план\s+(освещ|электр|потол)|светильник|групп[аы]\s*\d|гр\.\s*\d/i, 2], [/экспликац|спецификац|ведомост/i, 1]];
+  const KW = [[/план\s+(освещ|светильн)|светильник/i, 4], [/экспликац|спецификац|ведомост/i, 3], [/подсветк|led|лент|трасс|неон/i, 3], [/щит|щуо|однолин|принципиальн/i, 2], [/dali|диммер|драйвер|блок\s*питан|реле/i, 2], [/потолк|развертк|звонков|кнопк|выключател/i, 1]];
+  // кириллица cp1251, прочитанная как Latin-1 (бывает в PDF из старых САПР): «Ïëàí» → «План»
+  const CP = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя';
+  const fix = t => !/[\u00C0-\u00FF]{2,}/.test(t) || /[\u0400-\u04FF]/.test(t) ? t : t.replace(/[\u00A8\u00B8\u00C0-\u00FF]/g, c => { const o = c.charCodeAt(0); return o === 0xA8 ? 'Ё' : o === 0xB8 ? 'ё' : CP[o - 0xC0]; });
   async function lib() {
     if (!window.pdfjsLib) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/pdf.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; return pdfjsLib;
@@ -23,7 +25,7 @@ window.PDFPAGES = (() => {
     const L = await lib(), pdf = await L.getDocument({ data: buf.slice(0) }).promise, pages = [];
     for (let p = 1; p <= pdf.numPages && p <= 300; p++) {
       const pg = await pdf.getPage(p), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent(), items = [];
-      for (const it of tc.items) { const s = (it.str || '').trim(); if (!s) continue; const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]); items.push({ s, x: +(x / vp.width).toFixed(4), y: +(y / vp.height).toFixed(4) }); }
+      for (const it of tc.items) { const s = fix((it.str || '').trim()); if (!s) continue; const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]); items.push({ s, x: +(x / vp.width).toFixed(4), y: +(y / vp.height).toFixed(4) }); }
       pages.push({ text: items.map(i => i.s).join(' '), items, w: vp.width, h: vp.height });
     }
     const d = { buf, n: pdf.numPages, pages, pdf }; docs.set(name, d); return d;
@@ -34,8 +36,8 @@ window.PDFPAGES = (() => {
     const ks = [...docs.keys()]; const k = name ? ks.find(x => x.toLowerCase().includes(String(name).toLowerCase())) : ks[ks.length - 1];
     if (!k) throw new Error(name ? 'нет файла ' + name + '. Есть: ' + (ks.join(', ') || 'ничего — попроси приложить PDF заново') : 'PDF не приложен'); return [k, docs.get(k)]; }
   const score = t => KW.reduce((s, [re, w]) => s + (re.test(t) ? w : 0), 0);
-  const tags = t => [['щит', /щит|щуо|однолин/i], ['подсветка/лента', /подсветк|лент|led|трасс/i], ['DALI', /dali/i], ['кнопки', /звонков|кнопк/i], ['план', /план/i], ['спецификация', /спецификац|ведомост|экспликац/i]].filter(([, re]) => re.test(t)).map(([n]) => n);
-  const TITLE = /^(план|схема|принципиальн|однолинейн|спецификац|ведомост|общие данные|развертк|разрез|фасад|узел|щит|экспликац|таблица|структурн)/i;
+  const tags = t => [['план света', /план\s+(освещ|светильн|расстановки\s+(светил|освет)|маркировки\s+освет|подключения\s+освет)|потолка/i], ['светильники', /светильник|осветительн/i], ['экспликация', /экспликац/i], ['спецификация', /спецификац|ведомост/i], ['потолки', /потолк/i], ['подсветка/лента', /подсветк|лент|led|трасс/i], ['развертка', /развертк|развёртк/i], ['выключатели', /звонков|кнопк|выключател/i], ['щит', /щит|щуо|однолин/i], ['DALI', /dali/i]].filter(([, re]) => re.test(t)).map(([n]) => n);
+  const TITLE = /^(план|схема|развёртк|ведомость светильник|принципиальн|однолинейн|спецификац|ведомост|общие данные|развертк|разрез|фасад|узел|щит|экспликац|таблица|структурн)/i;
   function sheetTitle(p) { // название листа: строка штампа «План…/Схема…», иначе — самая длинная содержательная строка
     const its = p.items.map(i => i.s).filter(s => s.length > 6 && !/^\d+[.)]\s/.test(s) && !/подп\.|инв\.|взам\.|кол\.уч|№\s*док/i.test(s));
     const c = its.filter(s => TITLE.test(s)).sort((a, b) => b.length - a.length);
@@ -59,7 +61,7 @@ window.PDFPAGES = (() => {
   async function outline(name) { const [k, d] = await get(name);
     return `Оглавление PDF «${k}» (${d.n} стр.; лист целиком, увеличенный фрагмент и текст с координатами — инструмент pdf_pages):\n` +
       (d.toc = d.toc || contents(d), d.pages.map((p, i) => { const t = tags(d.toc[i + 1] ? d.toc[i + 1] + ' ' + (/подсветк|лент|led/i.test(p.text) ? 'подсветка' : '') : p.text); return `стр. ${i + 1}: ${d.toc[i + 1] || sheetTitle(p)}${t.length ? ' [' + t.join(', ') + ']' : ''}`; }).join('\n')); }
-  const TW = [[/подсветк|светодиодн|led|лент|неон/i, 10], [/однолинейн/i, 9], [/щуо|щит\s+управлени|управлени[ея]\s+освещ/i, 2], [/звонков|кнопк/i, 5], [/dali/i, 2], [/освещ|светильник/i, 1], [/спецификац/i, 1]];
+  const TW = [[/план\s+(освещ|светильн|расстановки\s+(светил|освет)|маркировки\s+освет|подключения\s+освет|электрик)|светотехн|осветительн/i, 10], [/подсветк|светодиодн|led|лент|неон/i, 9], [/экспликац/i, 8], [/(спецификац|ведомост)[^]*(светил|осветит)|светильник/i, 8], [/однолинейн/i, 7], [/потолк/i, 5], [/звонков|кнопк|выключател/i, 4], [/развертк|развёртк/i, 3], [/щуо|щит\s+управлени|управлени[ея]\s+освещ|dali/i, 2], [/спецификац|ведомост/i, 1]];
   async function pick(name, k) { const [, d] = await get(name); d.toc = d.toc || contents(d);
     const sc = (p, i) => { const t = d.toc[i + 1] || sheetTitle(p); return TW.reduce((s, [re, w]) => s + (re.test(t) ? w : 0), 0) * 3 + score(p.text) + (p.items.length > 40 ? 0.5 : 0); };
     return d.pages.map((p, i) => [i + 1, sc(p, i)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, k).map(x => x[0]).sort((a, b) => a - b); }
