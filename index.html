@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021341">
+<link rel="stylesheet" href="css/app.css?v=202612021423">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,19 +45,20 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612021341"></script>
-<script src="js/agent-def.js?v=202612021341"></script>
-<script src="js/eng-kb.js?v=202612021341"></script>
-<script src="js/pdf-pages.js?v=202612021341"></script>
-<script src="js/engine.js?v=202612021341"></script>
-<script src="js/kits.js?v=202612021341"></script>
-<script src="js/devices-lib.js?v=202612021341"></script>
-<script src="js/scheme.js?v=202612021341"></script>
-<script src="js/help.js?v=202612021341"></script>
-<script src="js/help-content.js?v=202612021341"></script>
-<script src="js/ui.js?v=202612021341"></script>
-<script src="js/docs.js?v=202612021341"></script>
-<script type="module" src="js/viz3d.js?v=202612021341"></script>
+<script src="js/config.js?v=202612021423"></script>
+<script src="js/agent-def.js?v=202612021423"></script>
+<script src="js/eng-kb.js?v=202612021423"></script>
+<script src="js/analogs.js?v=202612021423"></script>
+<script src="js/pdf-pages.js?v=202612021423"></script>
+<script src="js/engine.js?v=202612021423"></script>
+<script src="js/kits.js?v=202612021423"></script>
+<script src="js/devices-lib.js?v=202612021423"></script>
+<script src="js/scheme.js?v=202612021423"></script>
+<script src="js/help.js?v=202612021423"></script>
+<script src="js/help-content.js?v=202612021423"></script>
+<script src="js/ui.js?v=202612021423"></script>
+<script src="js/docs.js?v=202612021423"></script>
+<script type="module" src="js/viz3d.js?v=202612021423"></script>
 <script>
 (async function () {
   'use strict';
@@ -245,8 +246,9 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     const C = Math.min(6, tiles.length), R = Math.ceil(tiles.length / C), TW = 180, TH = 205;
     const cv = document.createElement('canvas'); cv.width = C * TW; cv.height = R * TH; const g = cv.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-    await Promise.all(tiles.map((t, k) => new Promise(ok => {
-      const x0 = (k % C) * TW, y0 = Math.floor(k / C) * TH, u = MT.imgOf(t.x, { canvas: true });
+    await Promise.all(tiles.map((t, k) => new Promise(async ok => {
+      const x0 = (k % C) * TW, y0 = Math.floor(k / C) * TH;
+      const u = window.ANALOGS && ANALOGS.BUNDLE ? await ANALOGS.photo(t.x.a) : MT.imgOf(t.x, { canvas: true });
       g.fillStyle = '#111'; g.font = 'bold 13px Arial'; g.fillText(t.label.slice(0, 24), x0 + 6, y0 + 16);
       g.strokeStyle = '#ddd'; g.strokeRect(x0 + 1, y0 + 1, TW - 2, TH - 2);
       if (!u) return ok();
@@ -388,6 +390,18 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       return { strip: s.a, pitch: KITS.stripPitch(s), checked: out };
     },
     // Драйвер к светильнику: ток в диапазоне драйвера И мощность драйвера не меньше мощности светильника (таблица драйверов заказчика + карточки maytoni.ru)
+    // 4 аналога коллажем с кнопкой «Выбрать»; выбор запоминается (ANALOGS) и сообщается в разговор
+    show_analogs: async i => {
+      const el = add('a', '', false);
+      const whenFree = f => { const go = () => busy ? setTimeout(go, 400) : f(); go(); };
+      const r = await ANALOGS.present(i || {}, { chatEl: el,
+        onChoose: a => { log.push(['a', el.innerHTML]); whenFree(() => { add('a', md('Отличный выбор, запомню!'));
+          const note = `[Пользователь выбрал аналог ${a} из показанных]`;
+          if (SAMPLE) { cturns.push({ role: 'user', content: note }, { role: 'assistant', content: 'Отличный выбор, запомню!' }); try { localStorage.setItem(CKEY, JSON.stringify({ cturns, log: log.slice(-200) })); } catch (e) { } }
+          else { history.push({ role: 'user', content: [{ type: 'text', text: note }] }, { role: 'assistant', content: [{ type: 'text', text: 'Отличный выбор, запомню!' }] }); persist(); } }); },
+        onNone: shown => { log.push(['a', el.innerHTML]); whenFree(() => { $('#inp').value = `Ни один из вариантов не подошёл (${shown.join(', ')}). Подбери 4 других, наиболее близких по силуэту и материалу, без этих артикулов.`; send(); }); } });
+      return Object.assign(r, { note: 'Варианты показаны пользователю с кнопкой «Выбрать». Закончи ход одной фразой: «Выберите вариант в окне — я запомню выбор».' });
+    },
     driver_pick: async i => {
       if (!window.MT_DRIVERS) { try { window.MT_DRIVERS = await (await fetch('data/drivers.json?v=' + (window.ASSET_V || ''))).json(); } catch (e) { window.MT_DRIVERS = {}; } }
       const T = { DT6: [['721029', 100, 500, 3, 10], ['721030', 200, 700, 3, 15], ['721031', 300, 850, 3, 25], ['721032', 600, 1200, 3, 36], ['PSL-DL40-S-150-300mA', 150, 300, 5, 12, '150/200/250/300'], ['PSL-DL40-S-350-500mA', 350, 500, 15, 20, '350/400/450/500'], ['PSL-DL40-S-550-700mA', 550, 700, 22, 28, '550/600/650/700'], ['PSL-DL40-S-750-900mA', 750, 900, 30, 40, '750/800/850/900'], ['PSL-DL40-S-950-1200mA', 950, 1200, 42, 50, '950…1200 шаг 50']],
@@ -431,7 +445,8 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
       const list = part.map((g, n) => ({ n: (page - 1) * per + n + 1, article: g.rep.a, series: g.rep.se || (MT.mediaOf(g.rep.a) || {}).s, name: g.rep.n, price: g.rep.p || 'нет в прайсе (Freya — проверить наличие и цену)',
         variants: g.all.length > 1 ? g.all.slice(0, 12).map(x => `${x.a} ${x.col || ''}${x.dm ? ' Ø' + x.dm : ''}${x.w ? ' ' + x.w + 'Вт' : ''}`).join('; ') : undefined }));
       const sheet = await photoSheet(part.map((g, n) => ({ x: g.rep, label: `#${(page - 1) * per + n + 1} ${g.rep.se || (MT.mediaOf(g.rep.a) || {}).s || g.rep.a}` })));
-      return { __blocks: [{ type: 'text', text: JSON.stringify({ kind, found_series: groups.length, page, pages, items: list, hint: 'смотри картинку: номера на плитках = n в списке; следующая страница — page+1' }) }].concat(sheet ? [sheet] : []) };
+      const remembered = window.ANALOGS ? await ANALOGS.remembered([i.query, i.color, ...(i.tags || [])].filter(Boolean), kind) : [];
+      return { __blocks: [{ type: 'text', text: JSON.stringify({ kind, found_series: groups.length, page, pages, items: list, remembered: remembered.length ? remembered : undefined, hint: 'смотри картинку: номера на плитках = n в списке; следующая страница — page+1' + (remembered.length ? '; remembered — артикулы, которые пользователи выбирали для похожих запросов: ставь их первыми, если подходят' : '') }) }].concat(sheet ? [sheet] : []) };
     },
     product_media: async i => {
       await MT.loadMedia(); const out = [];
@@ -588,7 +603,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     },
   });
   window.MT_TOOLS = TOOLS;   // для тестов
-  const TOOL_LABEL = { driver_pick: 'подбираю драйвер', pdf_pages: 'смотрю лист чертежа', kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
+  const TOOL_LABEL = { show_analogs: 'показываю варианты', driver_pick: 'подбираю драйвер', pdf_pages: 'смотрю лист чертежа', kp_excel: 'готовлю Excel', tools_page: 'смотрю страницу', tools_open: 'открываю вкладку', tools_point: 'показываю', tools_click: 'нажимаю', tools_edit: 'правлю', tools_load_kp: 'загружаю КП на проверку', tools_plan: 'расставляю на плане', armenian_terms: 'смотрю армянский глоссарий', search_catalog: 'ищу в каталоге', get_items: 'проверяю артикулы', find_analogs: 'подбираю аналоги', find_analogs_by_description: 'подбираю аналоги по описанию', list_norms: 'смотрю нормы', engineering_guide: 'смотрю базу знаний инженера',
     room_calc: 'считаю освещённость', show_3d: 'строю 3D-визуализацию', check_kp_zones: 'проверяю КП по зонам', kp_get: 'смотрю КП', kp_set: 'собираю КП', kp_add: 'добавляю в КП',
     draw_scheme: 'рисую схему подключения', track_kit: 'комплектую трековую систему', strip_kit: 'комплектую ленту с профилем', strip_profile_check: 'проверяю ленту в профиле', decor_lookup: 'смотрю фото светильников', product_media: 'беру материалы из медиабанка Maytoni', show_photos: 'смотрю фото', scheme_library: 'смотрю библиотеку устройств', tools_state: 'смотрю, что собрано в Инструментах', send_to_tools: 'готовлю КП для Инструментов' };
 
@@ -672,7 +687,7 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     let all = window.MT_AGENT ? MT_AGENT.TOOLS.slice() : [];
     // Артефакт даёт ограниченное число инструментов (maxCount): порядок — по важности, КП (kp_*) всегда в начале.
     // Инструменты страницы tools_* нужны только в окошке на «Инструментах»; armenian_terms — когда в запросе армянский.
-    const PRIO = ['kp_get', 'kp_set', 'kp_add', 'kp_excel', 'send_to_tools', 'tools_state', 'search_catalog', 'get_items', 'find_analogs', 'find_analogs_by_description', 'room_calc', 'decor_lookup', 'track_kit', 'strip_kit', 'driver_pick',
+    const PRIO = ['kp_get', 'kp_set', 'kp_add', 'kp_excel', 'send_to_tools', 'tools_state', 'search_catalog', 'get_items', 'find_analogs', 'find_analogs_by_description', 'room_calc', 'decor_lookup', 'show_analogs', 'track_kit', 'strip_kit', 'driver_pick',
       'show_3d', 'check_kp_zones', 'engineering_guide', 'draw_scheme', 'show_photos', 'list_norms', 'strip_profile_check', 'product_media', 'scheme_library', 'armenian_terms'];
     const hy = /[\u0531-\u058F]/.test(text || '') || cturns.slice(-6).some(t => /[\u0531-\u058F]/.test(typeof t.content === 'string' ? t.content : ''));
     const rank = d => { if (/^tools_/.test(d.name) && d.name !== 'tools_state') return EMBED ? -100 + ['tools_page', 'tools_edit', 'tools_plan', 'tools_point', 'tools_click', 'tools_open', 'tools_load_kp'].indexOf(d.name) : 1000;
