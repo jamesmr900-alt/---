@@ -83,7 +83,7 @@
   let PHS = null;   // в артефакте — только артикулы, у которых есть фото в пакетах
   function buildPool() {
     const kinds = CATS[cat][1];
-    pool = MT.catalog.filter(x => (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
+    pool = MT.catalog.filter(x => !/^TRA/.test(x.a) && !/комплектующ|аксессуар|адаптер/i.test((x.t || '') + ' ' + (x.n || '')) && (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
   }
   async function pickExt(fromPool) {
     const kinds = CATS[cat][1], L = (fromPool ? POOL : EXT).filter(r => !kinds || kinds.includes(r.kind));
