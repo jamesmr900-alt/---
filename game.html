@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Найди похожий</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612021535">
+<link rel="stylesheet" href="css/app.css?v=202612021542">
 <style>
 /* Игра «Найди похожий»: пользователи без ИИ пополняют общую память аналогов Барсика.
    Образец — светильник каталога, 4 варианта другой серии того же типа; выбор пишется в ту же базу, что и выбор в чате Барсика. */
@@ -56,15 +56,15 @@
     <div id="lookOut" class="mute" style="margin-top:8px">Здесь видно, какие артикулы выбирали как похожие на заданный — без ИИ, по ответам пользователей.</div>
   </section>
 </main>
-<script src="js/config.js?v=202612021535"></script>
-<script src="js/engine.js?v=202612021535"></script>
-<script src="js/analogs.js?v=202612021535"></script>
+<script src="js/config.js?v=202612021542"></script>
+<script src="js/engine.js?v=202612021542"></script>
+<script src="js/analogs.js?v=202612021542"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые, треки, ленты', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод']], ['Все', null]];
-  let EXT = [];      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
+  let EXT = [], POOL = [];      // POOL — весь каталог другого производителя без подборки (data/ext-pool.json)      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
   const extImg = u => /^(localhost|127\.)/.test(location.hostname) ? u : '/api/img?u=' + encodeURIComponent(u);
   let cat = 0, pool = [], cur = null, mine = 0, lock = false;
   try { mine = +localStorage.getItem('maytoni_game_n') || 0; } catch (e) { }
@@ -85,19 +85,29 @@
     const kinds = CATS[cat][1];
     pool = MT.catalog.filter(x => (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
   }
-  function pickExt() {
-    const kinds = CATS[cat][1], L = EXT.filter(r => !kinds || kinds.includes(r.kind));
+  async function pickExt(fromPool) {
+    const kinds = CATS[cat][1], L = (fromPool ? POOL : EXT).filter(r => !kinds || kinds.includes(r.kind));
     if (!L.length) return null;
     const r = L[Math.floor(Math.random() * L.length)];
-    const seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).sort(() => Math.random() - 0.5);
+    let seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).sort(() => Math.random() - 0.5);
+    if (!seed.length) {      // без подборки: что уже выбирали люди + ближайшие по признакам того же типа
+      const voted = (await ANALOGS.similarTo('ext:' + r.id)).map(v => MT.get(v.article)).filter(Boolean).slice(0, 2);
+      const q = new Set(ANALOGS.toks([r.name, r.desc], r.kind)), same = pool.filter(x => MT.kind(x) === r.kind);
+      const sc = same.map(x => [x, ANALOGS.toks(tagsOf(x)).filter(w => q.has(w)).length + Math.random() * 0.9]).sort((a, b) => b[1] - a[1]).map(z => z[0]);
+      const used = new Set(voted.map(x => seriesOf(x))); seed = [...voted];
+      for (const x of [...sc.slice(0, 12), ...same.sort(() => Math.random() - 0.5)]) { if (seed.length >= 4) break; const se = seriesOf(x); if (!used.has(se)) { used.add(se); seed.push(x); } }
+      return seed.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: seed.slice(0, 4).sort(() => Math.random() - 0.5) } : null;
+    }
     const items = seed.slice(0, 3), have = new Set(items.map(x => x.a));
     const pool2 = pool.filter(x => MT.kind(x) === r.kind && !have.has(x.a));
     const extra = seed[3] && Math.random() < 0.5 ? seed[3] : pool2[Math.floor(Math.random() * pool2.length)] || seed[3];
     if (extra) items.push(extra);
     return items.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: items.sort(() => Math.random() - 0.5) } : null;
   }
-  function pickRound() {
-    if (EXT.length && Math.random() < 0.65) { const e = pickExt(); if (e) return e; }
+  async function pickRound() {
+    const rnd = Math.random();
+    if (EXT.length && rnd < 0.3) { const e = await pickExt(false); if (e) return e; }
+    if (POOL.length && rnd < 0.75) { const e = await pickExt(true); if (e) return e; }
     for (let tries = 0; tries < 40; tries++) {
       const ref = pool[Math.floor(Math.random() * pool.length)]; if (!ref) return null;
       const same = pool.filter(x => MT.kind(x) === MT.kind(ref) && seriesOf(x) !== seriesOf(ref));
@@ -116,7 +126,7 @@
   const img = a => `<div class="gm-im" data-ph="${esc(a)}"><i>фото…</i></div>`;
   async function fill(root) { await Promise.all([...root.querySelectorAll('[data-ph]')].map(async el => { const u = await ANALOGS.photo(el.dataset.ph); el.innerHTML = u ? `<img alt="" src="${esc(u)}">` : '<i>нет фото</i>'; })); }
   async function round() {
-    lock = false; cur = pickRound();
+    lock = false; cur = await pickRound();
     if (!cur) { $('#play').innerHTML = '<p>В этой категории мало товаров с фото — выберите другую.</p>'; return; }
     const r = cur.ref, E = cur.ext;
     const refBox = E ? `<div class="gm-ref"><h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" src="${esc(extImg(E.img))}" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))"></div>
@@ -171,7 +181,7 @@
     fill($('#lookOut'));
   }
   $('#lookGo').onclick = look; $('#lookIn').onkeydown = e => { if (e.key === 'Enter') look(); };
-  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); if (!ANALOGS.BUNDLE) EXT = await ANALOGS.extRefs(); buildPool(); cats(); round(); })();
+  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); if (!ANALOGS.BUNDLE) { EXT = await ANALOGS.extRefs(); try { POOL = await (await fetch('data/ext-pool.json?v=' + (window.ASSET_V || ''))).json(); } catch (e) { } } buildPool(); cats(); round(); })();
 }
 </script>
 </body>
