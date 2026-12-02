@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Ассистент-комплектатор</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612011537">
+<link rel="stylesheet" href="css/app.css?v=202612020815">
 <script>if (/[?&]embed=1/.test(location.search) && window.parent !== window) document.documentElement.classList.add('embed');</script>
 <style>html.embed header.top,html.embed #banner,html.embed .side{display:none!important}html.embed main{padding:0;max-width:none}
 html.embed .chatwrap{display:block;height:100vh}html.embed .chat{height:100vh;min-height:0;border:0;border-radius:0}html.embed .msgs{padding:10px;gap:8px;font-size:14px}
@@ -45,18 +45,18 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
 </main>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/config.js?v=202612011537"></script>
-<script src="js/agent-def.js?v=202612011537"></script>
-<script src="js/eng-kb.js?v=202612011537"></script>
-<script src="js/engine.js?v=202612011537"></script>
-<script src="js/kits.js?v=202612011537"></script>
-<script src="js/devices-lib.js?v=202612011537"></script>
-<script src="js/scheme.js?v=202612011537"></script>
-<script src="js/help.js?v=202612011537"></script>
-<script src="js/help-content.js?v=202612011537"></script>
-<script src="js/ui.js?v=202612011537"></script>
-<script src="js/docs.js?v=202612011537"></script>
-<script type="module" src="js/viz3d.js?v=202612011537"></script>
+<script src="js/config.js?v=202612020815"></script>
+<script src="js/agent-def.js?v=202612020815"></script>
+<script src="js/eng-kb.js?v=202612020815"></script>
+<script src="js/engine.js?v=202612020815"></script>
+<script src="js/kits.js?v=202612020815"></script>
+<script src="js/devices-lib.js?v=202612020815"></script>
+<script src="js/scheme.js?v=202612020815"></script>
+<script src="js/help.js?v=202612020815"></script>
+<script src="js/help-content.js?v=202612020815"></script>
+<script src="js/ui.js?v=202612020815"></script>
+<script src="js/docs.js?v=202612020815"></script>
+<script type="module" src="js/viz3d.js?v=202612020815"></script>
 <script>
 (async function () {
   'use strict';
@@ -652,7 +652,13 @@ html.embed .composer textarea{min-height:44px;height:54px}html.embed .suggest bu
     let all = window.MT_AGENT ? MT_AGENT.TOOLS.slice() : [];
     if (EMBED) all = all.filter(d => /^tools_/.test(d.name)).concat(all.filter(d => !/^tools_|^send_to_tools$/.test(d.name)));   // в окошке — сначала инструменты страницы
     const defs = all.slice(0, maxT || 0);
-    const tools = defs.map(d => ({ name: d.name, description: d.description.slice(0, 1000), inputSchema: d.input_schema,
+    // Артефакт Claude принимает схемы глубиной не больше 8 уровней: глубже — заменяем на «объект без описания полей» (описание сохраняем)
+    const shallow = (v, d = 0) => { if (Array.isArray(v)) return v.map(x => shallow(x, d + 1)); if (!v || typeof v !== 'object') return v;
+      if (d >= 6 && (v.properties || v.items)) { const o = { type: v.type || 'object' }, it = v.items || v;
+        const fields = it.properties ? Object.entries(it.properties).map(([k, f]) => k + (f.type ? ':' + f.type : '') + (f.enum ? '[' + f.enum.join('|') + ']' : '') + (f.description ? ' — ' + f.description : '')).join('; ') : '';
+        o.description = [v.description, fields && 'поля: ' + fields].filter(Boolean).join('. ').slice(0, 1500); if (o.type === 'array') o.items = { type: 'object' }; return o; }
+      const o = {}; for (const k of Object.keys(v)) o[k] = shallow(v[k], d + 1); return o; };
+    const tools = defs.map(d => ({ name: d.name, description: d.description.slice(0, 1000), inputSchema: shallow(d.input_schema),
       execute: async input => { add('tool', '⚙ ' + esc(TOOL_LABEL[d.name] || d.name)); let out = await TOOLS[d.name](input || {}); if (out && out.__blocks) out = out.__blocks.filter(b => b.type === 'text').map(b => b.text).join('\n') + '\n(фото кандидатов в этом режиме не передаются — выбирай по названиям и серии)'; let r = typeof out === 'string' ? out : JSON.stringify(out); if (r.length > 30000) r = r.slice(0, 30000) + '…'; return r; } }));
     let bubble = null; const wait = add('a', '<span class="typing"><i></i><i></i><i></i></span>', false);
     $('#status').textContent = 'думаю…';
