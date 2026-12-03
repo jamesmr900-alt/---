@@ -352,12 +352,12 @@
         // заливка с рисунком внутри: рамка заливки чуть больше (рисунок «съедает» пиксели) — берём габарит; столбик из N плашек — N квадратов
         const k = Math.round(L / sd); if (k < 1 || k > 6 || Math.abs(L / sd - k) > 0.3 * k) continue;
         for (let j = 0; j < k; j++) { const b = bw >= bh ? { x: bx0 + x0 + Math.round(j * bw / k), y: by0 + y0, w: Math.round(bw / k), h: bh } : { x: bx0 + x0, y: by0 + y0 + Math.round(j * bh / k), w: bw, h: Math.round(bh / k) };
-          if (inEx(b.x + b.w / 2, b.y + b.h / 2)) continue; cand.push({ b, fill }); } }
+          if (inEx(b.x + b.w / 2, b.y + b.h / 2)) continue; cand.push({ b, fill, k }); } }
     }
     if (!cand.length) return { found: [], handled: [] };
     // у плашки — цветной (или тёмный) контур вокруг заливки; обрывки заливки без контура (стекло, штриховка) — не значки
     for (const c of cand) c.ft = featOf(c.b.x, c.b.y, c.b.w, c.b.h, c.fill); S._dbgCand = cand.map(c => [c.b.x, c.b.y, c.b.w, c.b.h, c.ft && +c.ft.ring.toFixed(2), c.ft && c.ft.col, c.ft && +c.ft.gf.toFixed(2), c.ft && +c.ft.cf.toFixed(2)]);
-    for (let i = cand.length - 1; i >= 0; i--) if (!cand[i].ft || cand[i].ft.ring < 0.55) cand.splice(i, 1);
+    for (let i = cand.length - 1; i >= 0; i--) if (!cand[i].ft || cand[i].ft.ring < (cand[i].k > 1 ? 0.25 : 0.55)) cand.splice(i, 1);   // в столбике соседняя плашка закрывает часть контура
     if (!cand.length) return { found: [], handled: [] };
     // размер плашек на плане — мода; другое (заливки мебели, плитки) отсеять
     const hs = new Map(); cand.forEach(c => { const v = Math.round(Math.max(c.b.w, c.b.h)); hs.set(v, (hs.get(v) || 0) + 1); });
@@ -578,7 +578,7 @@
     const r3 = findModulesAt(0.35, rgb, W, H, ink, samples, region, exclude, force, true); return r3.handled.length ? r3 : r;
   };
   function findModulesAt(thr, rgb, W, H, ink, samples, region, exclude, force, loose) {
-    const tps = samples.map((s, i) => { const m = S.moduleOf(ink, s.bb); if (!m) return null; const md = modDesc(ink, rgb, W, m); return { i, size: m.x1 - m.x0 + 1, d: md.d, fill: md.fill, cap: capOf(ink, m, s.bb.y), oc: ringCol(rgb, W, m) }; });
+    const tps = samples.map((s, i) => { const m = S.moduleOf(ink, s.bb); if (!m) return null; const md = modDesc(ink, rgb, W, m); return { i, size: m.x1 - m.x0 + 1, d: md.d, fill: md.fill, cap: capOf(ink, m, s.bb.y), oc: ringCol(rgb, W, m), keys: /2|двух/.test(String(s.vid || '') + ' ' + String(s.label || '').toLowerCase()) ? 2 : /1|одно/.test(String(s.vid || '') + ' ' + String(s.label || '').toLowerCase()) ? 1 : 0 }; });
     const ok = tps.filter(Boolean); S._dbgM = { stage: 'tpl', ok: ok.length }; if (ok.length < (force ? 1 : 2)) return { found: [], handled: [] };
     const R = region || { x0: 0, y0: 0, x1: W, y1: H }, x0 = Math.max(1, Math.floor(R.x0)), y0 = Math.max(1, Math.floor(R.y0)), x1 = Math.min(W - 1, Math.ceil(R.x1)), y1 = Math.min(H - 1, Math.ceil(R.y1));
     const bin = new Uint8Array(ink.g.length); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bin[y * W + x] = ink.g[y * W + x] > thr ? 1 : 0;
@@ -651,7 +651,12 @@
       let left = c.x0; { const cy = Math.round((c.y0 + c.y1) / 2); for (let x = c.x0 - 2; x > c.x0 - (c.x1 - c.x0) * 0.6 && x > 0; x--) if ((ink.g[cy * ink.w + x] || 0) > 0.35) { left = x; break; } }
       const cap = capOf(ink, c, top, left, rgb);
       const capped = ok.some(t => t.cap > 0.15) ? cap > 0.15 : null;   // залитая «шапка» = влагозащищённое исполнение
-      const oc = loose ? ringCol(rgb, W, c) : null;   // мелкие модули: цвет контура (красный — перекрёстный и т. п.) различает виды надёжнее рисунка
+      const oc = loose ? ringCol(rgb, W, c) : null;
+      // мелкий модуль: перегородка через центр (цвета контура) — две клавиши
+      let keys = 0; if (loose) { const isC = (x, y) => { const k = (y * W + x) * 4, R = rgb[k], G = rgb[k + 1], B = rgb[k + 2]; return oc === 'r' ? R > B + 60 && R > 120 && G < 120 : B > R + 60 && B > 120 && G < 160; };
+        const x0c = c.x0 + 2, x1c = c.x1 - 2, y0c = c.y0 + 2, y1c = c.y1 - 2, cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2); let hv = 0, vv = 0;
+        for (let d = -1; d <= 1; d++) { let a = 0, n = 0; for (let x = x0c; x <= x1c; x++) { n++; a += isC(x, cy + d); } hv = Math.max(hv, a / n); a = 0; n = 0; for (let y = y0c; y <= y1c; y++) { n++; a += isC(cx + d, y); } vv = Math.max(vv, a / n); }
+        keys = Math.max(hv, vv) > 0.7 ? 2 : 1; }   // мелкие модули: цвет контура (красный — перекрёстный и т. п.) различает виды надёжнее рисунка
       for (const t of ok) {
         const cd = loose ? 0 : Math.max(...t.fill.map((v, k) => Math.abs(v - md.fill[k]))) / 255;   // цвет заливки (мелкие модули: уже отобраны по заливке, медиану портят точки проводов)
         if (cd > 0.22) continue;
@@ -662,6 +667,7 @@
         v -= cd * 2;
         if (capped !== null && capped !== t.cap > 0.15) v -= 0.6;   // пометка различает типы с одинаковым модулем (розетка / влагозащищённая)
         if (oc && t.oc && oc !== t.oc) v -= 1;
+        if (keys && t.keys && keys !== t.keys) v -= 0.8;
         if (v > bv) { b2 = bv; bv = v; best = t; } else if (v > b2) b2 = v;
       }
       if (best) (S._dbgC = S._dbgC || []).push([c.x0, c.y0, best.i, +bv.toFixed(2), +(bv - b2).toFixed(2)]);

@@ -147,6 +147,7 @@
   $('#dPage').onchange = () => { const p = st.titles[+$('#dPage').value - 1]; if (p && (p.kind === 'eui' || p.kind === 'light')) $('#dMode').value = p.kind; };
   $('#dOpen').onclick = async () => {
     if (!st.doc && !st.dwg) { setMsg('Сначала загрузите PDF или DWG.'); return; }
+    snapSheet();   // найденное на прежнем листе — для общих рамок (розетки на одном листе, выключатели на другом)
     st.page = +$('#dPage').value; st.mode = $('#dMode').value; setMsg('Открываю лист…'); await new Promise(r => setTimeout(r, 20));
     st.cv = await renderPage(SC); st.ink = SYM.ink(st.cv);
     const pi = st.dwg ? { items: DWG.items(st.dwg), W: st.cv.width } : await SYM.pageItems(st.doc, st.page, SC); st.items = pi.items;
@@ -539,7 +540,8 @@
     $('#dFind').disabled = true; prog('Ищу значки… 0%');
     st.textDropped = 0; st.learnDropped = 0; if (window.FEEDBACK) { try { await Promise.race([FEEDBACK.examples(), new Promise(r => setTimeout(r, 5000))]); } catch (e) { } }
     try { await runFind(act, false); st.samples.forEach(s => (s.extra || []).forEach(e => { e.used = true; }));
-      setMsg(`Найдено значков: ${st.dets.length}.${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''}${st.learnDropped ? ` Отброшено по правкам пользователей (такое удаляли в других проектах): ${st.learnDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
+      { const un = st.dets.filter(d => d.unsure).length; st._unsure = un; }
+      setMsg(`Найдено значков: ${st.dets.length}.${st._unsure ? ` Мелкие модули: рамки и число постов найдены, но вид у ${st._unsure} не уверен (помечены «?») — выберите позицию в списке и щёлкайте «⇄ тип» по значкам; удобнее всего с увеличением.` : ''}${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''}${st.learnDropped ? ` Отброшено по правкам пользователей (такое удаляли в других проектах): ${st.learnDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
     } catch (err) { setMsg('Поиск не удался: ' + err.message); }
     prog(''); $('#dFind').disabled = false; drawSamples(); draw(); drawGroups(); results();
   };
@@ -625,6 +627,9 @@
     // рамки ЭУИ
     drawFrames(ctx, lw, 11 / st.view.s);
     for (const d of st.dets) { const s = st.samples[d.ti]; if (!s || !s.on || d.off) continue; ctx.strokeStyle = s.color; ctx.lineWidth = lw * 1.6; ctx.strokeRect(d.x, d.y, d.w, d.h); if (d.manual || d.added) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(d.x + d.w, d.y, 3.5 / st.view.s, 0, 7); ctx.fill(); } }
+    // значки другого листа («учесть лист N») — серым; вид не уверен (мелкий модуль) — оранжевый «?»
+    extDets().forEach(d => { ctx.strokeStyle = 'rgba(90,90,90,.75)'; ctx.setLineDash([3 / st.view.s, 2 / st.view.s]); ctx.lineWidth = lw * 1.4; ctx.strokeRect(d.x, d.y, d.w, d.h); ctx.setLineDash([]); });
+    for (const d of st.dets) { if (!d.unsure || d.retyped || d.off) continue; ctx.fillStyle = '#f39c12'; ctx.font = `bold ${10 / st.view.s}px system-ui`; ctx.fillText('?', d.x + d.w + 1 / st.view.s, d.y + 8 / st.view.s); }
     // границы помещений, нарисованные вручную
     st.rooms.forEach((rm, i) => { if (!rm.poly || rm.poly.length < 3) return; const sel = i === st.selRoom;
       ctx.beginPath(); rm.poly.forEach(([px, py], k) => k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath();
@@ -642,7 +647,7 @@
   const FCOL = { 1: '#7f8c8d', 2: '#16a085', 3: '#2980b9', 4: '#e67e22', 5: '#8e44ad' };
   /** Рамки ЭУИ на плане: цвет — по числу постов, ручные — сплошной линией потолще. */
   function drawFrames(ctx, lw, fs) {
-    for (const cl of frameClusters()) { const ds = cl.map(i => st.dets[i]), n = Math.min(5, postsOf(ds) + (cl.extra || 0)), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
+    for (const cl of frameClusters()) { const ds = clDets(cl), n = Math.min(5, postsOf(ds) + (cl.extra || 0)), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
       if (n < 2 && !cl.manual) continue;
       ctx.strokeStyle = FCOL[n]; ctx.lineWidth = lw * (cl.manual ? 2.2 : 1.4); if (!cl.manual) ctx.setLineDash([5 * lw, 3 * lw]); ctx.strokeRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8); ctx.setLineDash([]);
       ctx.font = `bold ${fs}px system-ui`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; const t = ds.length + ' п.'; ctx.strokeText(t, x1 + 6, y0 + fs); ctx.fillStyle = FCOL[n]; ctx.fillText(t, x1 + 6, y0 + fs); }
@@ -708,7 +713,43 @@
   new ResizeObserver(() => draw()).observe(cv);
   /* ---------- результат ---------- */
   /** Постов в рамке: модуль ЭУИ — 1 пост; значок/марка составной позиции («розетка двойная») — по числу изделий. */
-  const postsOf = ds => ds.reduce((a, d) => a + (d.mod ? 1 : ((st.samples[d.ti] || {}).posts || 1)), 0);
+  const postsOf = ds => ds.reduce((a, d) => a + (d.ext ? d.posts : d.mod ? 1 : ((st.samples[d.ti] || {}).posts || 1)), 0);
+  /** Найденные ЭУИ листа — снимок (координаты значков, вид, состав), чтобы учесть их на другом листе того же плана в рамках и в КП. */
+  function snapSheet() {
+    if (!st.cv || !st.page || st.dwg) return; st.sheets = st.sheets || {};
+    const ds = st.dets.filter(d => !d.off && !d.ext && st.samples[d.ti] && st.samples[d.ti].on && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid);
+    if (!ds.length) return;
+    st.sheets[st.page] = { W: st.cv.width, H: st.cv.height, th: [4, 8].map(k => poolInk(k)), region: st.region, dets: ds.map(d => { const q = st.samples[d.ti]; return { x: d.x, y: d.y, w: d.w, h: d.h, mod: !!d.mod, label: q.label, vid: q.vid, comp: q.comp && q.vid === q.compVid && !d.mod ? q.comp : null, posts: d.mod ? 1 : (q.posts || 1) }; }) };
+  }
+  /** «Чернила» листа, уменьшенные в k раз (максимум в клетке) — для совмещения двух листов одного плана. */
+  function poolInk(k) { const g = st.ink.g, W = st.ink.w, H = st.ink.h, w = Math.ceil(W / k), h = Math.ceil(H / k), o = new Uint8Array(w * h);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y * W + x] > 0.5) o[Math.floor(y / k) * w + Math.floor(x / k)] = 1; return { k, w, h, g: o }; }
+  /** Сдвиг плана другого листа относительно этого (планы этажа на разных листах часто смещены): совпадение стен и линий. */
+  function sheetShift(S) {
+    st.shiftCache = st.shiftCache || {}; const key = st.page + '>' + st.withSheet; if (st.shiftCache[key]) return st.shiftCache[key];
+    const R = st.region || { x0: 0, y0: 0, x1: st.cv.width, y1: st.cv.height }, best = { dx: 0, dy: 0 };
+    const corr = (A, B, x0, y0, x1, y1, dx, dy, step) => { let s = 0; for (let y = y0; y < y1; y += step) { const yy = y + dy; if (yy < 0 || yy >= B.h) continue; for (let x = x0; x < x1; x += step) { const xx = x + dx; if (xx < 0 || xx >= B.w) continue; if (A.g[y * A.w + x] && B.g[yy * B.w + xx]) s++; } } return s; };
+    const run = (k, cx, cy, rad) => { const A = poolInk(k), B = S.th.find(t => t.k === k); if (!B) return; let bs = -1, bx = cx, by = cy;
+      const x0 = Math.floor(R.x0 / k), y0 = Math.floor(R.y0 / k), x1 = Math.ceil(R.x1 / k), y1 = Math.ceil(R.y1 / k);
+      for (let dy = cy - rad; dy <= cy + rad; dy++) for (let dx = cx - rad; dx <= cx + rad; dx++) { const v = corr(A, B, x0, y0, x1, y1, dx, dy, k === 8 ? 1 : 2); if (v > bs) { bs = v; bx = dx; by = dy; } }
+      best.dx = bx * k; best.dy = by * k; return [bx, by]; };
+    const c8 = run(8, 0, 0, 24); if (c8) run(4, c8[0] * 2, c8[1] * 2, 3);
+    return (st.shiftCache[key] = best);
+  }
+  /** Значки другого листа, отмеченного «учесть» (тот же размер листа = тот же план). */
+  function extDets() {
+    const n = st.withSheet; if (!n || !st.sheets || !st.sheets[n] || n === st.page) return [];
+    const S = st.sheets[n]; if (Math.abs(S.W - st.cv.width) > 4 || Math.abs(S.H - st.cv.height) > 4) return [];
+    const sh = S.th ? sheetShift(S) : { dx: 0, dy: 0 };   // точка листа N (x, y) → здесь (x − dx, y − dy)
+    return S.dets.map(d => { const x = d.x - sh.dx, y = d.y - sh.dy; return Object.assign({}, d, { x, y, ext: true, room: roomAt(x + d.w / 2, y + d.h / 2) }); });
+  }
+  const clDets = cl => cl.map(i => st.dets[i]).concat(cl.extDs || []);
+  /** Выбор листа, значки которого учесть вместе с этим (общие рамки «совместно с розетками»). */
+  function sheetPick() {
+    const S = st.sheets || {}, cand = Object.keys(S).map(Number).filter(n => n !== st.page && st.cv && Math.abs(S[n].W - st.cv.width) <= 4 && Math.abs(S[n].H - st.cv.height) <= 4);
+    if (!cand.length) return `<p class="mute" style="margin:4px 0">Розетки и выключатели на разных листах? Найдите значки на другом листе этого же плана — здесь появится «учесть лист N»: общие рамки (выключатель рядом с розетками) посчитаются вместе.</p>`;
+    return `<p style="margin:4px 0"><label>Учесть значки листа <select id="dWith"><option value="">— нет —</option>${cand.map(n => `<option value="${n}"${st.withSheet === n ? ' selected' : ''}>${n}${st.titles && st.titles[n - 1] ? ' · ' + esc(String(st.titles[n - 1].t).slice(0, 40)) : ''} (${S[n].dets.length})</option>`).join('')}</select></label> <span class="mute">— выключатели и розетки с разных листов в общих рамках и в одном КП Voltum (значки того листа — серым)</span></p>`;
+  }
   function frameClusters() { const L = st.dets.filter(d => !d.off && st.samples[d.ti] && st.samples[d.ti].on && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid);
     // рамки, заданные вручную («▣ рамка ЭУИ»), — как есть; остальные значки — группы вплотную
     const man = new Map(), auto = []; L.forEach(d => { if (d.fg) { if (!man.has(d.fg)) man.set(d.fg, []); man.get(d.fg).push(st.dets.indexOf(d)); } else auto.push(d); });
@@ -722,13 +763,13 @@
       let n = 0, k = 0; const on = (x, y) => (st.ink.g[Math.round(y) * st.ink.w + Math.round(x)] || 0) > 0.2;
       for (let t = 0; t <= 1; t += 0.1) { n += 4; k += on(m.x + t * m.w, m.y + 1) || on(m.x + t * m.w, m.y + 2); k += on(m.x + t * m.w, m.y + m.h - 2) || on(m.x + t * m.w, m.y + m.h - 1); k += on(m.x + 1, m.y + t * m.h) || on(m.x + 2, m.y + t * m.h); k += on(m.x + m.w - 2, m.y + t * m.h) || on(m.x + m.w - 1, m.y + t * m.h); }
       if (k / n > 0.75) virt.push(m); }
-    const all = auto.concat(virt);
-    let out = SYM.frames(all).map(cl => { const r = cl.filter(i => !all[i].virt).map(i => st.dets.indexOf(all[i])); r.extra = cl.length - r.length; return r; }).filter(r => r.length);
+    const ext = extDets(), all = auto.concat(virt, ext);
+    let out = SYM.frames(all).map(cl => { const r = cl.filter(i => !all[i].virt && !all[i].ext).map(i => st.dets.indexOf(all[i])); r.extra = cl.filter(i => all[i].virt).length; r.extDs = cl.filter(i => all[i].ext).map(i => all[i]); return r; }).filter(r => r.length || r.extDs.length);
     // примечание на плане «выполнить в одной рамке» — группы значков (марок) у этой надписи — одна рамка
     for (const t of (st.items || []).filter(i => /одн(ой|у)\s+рамк/i.test(i.s))) {
       const R = { x0: t.x - t.h * 3, x1: t.x + Math.min(t.w || t.h * 4, t.h * 4), y0: t.y - t.h * 3.2, y1: t.y + t.h * 2.5 };
-      const hit = out.filter(cl => cl.some(i => { const d = st.dets[i], cx = d.x + d.w / 2, cy = d.y + d.h / 2; return cx > R.x0 && cx < R.x1 && cy > R.y0 && cy < R.y1; }));
-      if (hit.length > 1) { const m = [].concat(...hit); m.extra = hit.reduce((a, c) => a + (c.extra || 0), 0); out = out.filter(c => !hit.includes(c)); out.push(m); } }
+      const hit = out.filter(cl => clDets(cl).some(d => { const cx = d.x + d.w / 2, cy = d.y + d.h / 2; return cx > R.x0 && cx < R.x1 && cy > R.y0 && cy < R.y1; }));
+      if (hit.length > 1) { const m = [].concat(...hit); m.extra = hit.reduce((a, c) => a + (c.extra || 0), 0); m.extDs = [].concat(...hit.map(c => c.extDs || [])); out = out.filter(c => !hit.includes(c)); out.push(m); } }
     man.forEach(cl => { cl.manual = true; out.push(cl); }); return out; }
   /** «▣ рамка ЭУИ»: все значки ЭУИ в прямоугольнике — одна рамка на столько постов, сколько значков. */
   function setFrame(R) {
@@ -749,7 +790,7 @@
   /** Рамки: группы значков вплотную; подпись «Р-0N» рядом с группой задаёт число постов (и помещение группы). */
   function frameCounts() {
     const f = {}, add = (r, n) => { f[r] = f[r] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; while (n > 0) { const k = Math.min(5, n); f[r][k]++; n -= k; } };
-    const cls = frameClusters().map(cl => { const ds = cl.map(i => st.dets[i]), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
+    const cls = frameClusters().map(cl => { const ds = clDets(cl), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
       const rv = {}; ds.forEach(d => { const r = roomName(d.room); rv[r] = (rv[r] || 0) + 1; }); return { n: postsOf(ds) + (cl.extra || 0), x0, y0, x1, y1, room: Object.entries(rv).sort((a, b) => b[1] - a[1])[0][0], lbl: null, sz: Math.max(...ds.map(d => Math.max(d.w, d.h))), manual: !!cl.manual }; });
     st.frameDiag = [];
     if (st.frameLbl && st.frameLbl.length) {
@@ -809,6 +850,8 @@
       else if (st.samples.some(q => q.kind === 'eui' && q.on)) { const fr = frameCounts(), tot = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; Object.values(fr).forEach(f => [1, 2, 3, 4, 5].forEach(k => { tot[k] += f[k] || 0; }));
         t = `Рамки: ${[1, 2, 3, 4, 5].filter(k => tot[k]).map(k => `${k} п. × ${tot[k]}`).join(', ') || '—'}. На плане группы обведены и подписаны «N п.» — если рамка неверна, «▣ рамка ЭУИ». Всё верно — «Розетки и выключатели → «ЭУИ Voltum»».`; go('#dToV'); }
       else { t = 'Проверьте количество по помещениям ниже и передайте светильники в «КП Maytoni».'; go('#dToK'); } }
+    if (st.dets.length && st.sheets && !st.withSheet && Object.keys(st.sheets).some(n => +n !== st.page)) { t += ' Есть найденное на другом листе этого плана — «Учесть значки листа N» под таблицей: общие рамки розеток и выключателей.'; go('#dWith'); }
+    if (st._unsure && st.dets.some(d => d.unsure && !d.retyped)) { t = `Вид ${st.dets.filter(d => d.unsure && !d.retyped).length} мелких модулей не уверен (оранжевый «?»): выберите позицию в списке и «⇄ тип» по значку. ` + t; go('[data-tool="retype"]'); }
     box.textContent = t; box.hidden = !t;
   }
   const finalN = (room, ti, auto) => { const m = st.manual[room + '|' + ti]; return m === '' || m == null ? auto : +m; };
@@ -829,10 +872,12 @@
     const hasE = act.some(o => o.s.kind === 'eui'), hasL = act.some(o => o.s.kind === 'light');
     h += (hasE ? `<p class="mute">${st.frameLbl && st.frameLbl.length ? `Рамки — группы значков вплотную; число постов — по подписи «Р-0N» рядом (подписей на плане: ${st.frameLbl.length}).${st.frameDiag && st.frameDiag.length ? ' Проверьте: ' + esc(st.frameDiag.slice(0, 8).join('; ')) + (st.frameDiag.length > 8 ? '…' : '') : ''}` : 'Рамки: значки, стоящие вплотную, считаются одной рамкой (число значков = число постов). Проверьте на плане — рамки обведены и подписаны «N п.».'}</p>` : '') +
       (hasE ? `<p class="mute" style="margin:4px 0">Рамка посчитана неверно — инструмент «▣ рамка ЭУИ»: обведите значки одной рамки, число постов исправится. Ручных рамок: ${new Set(st.dets.filter(d => d.fg).map(d => d.fg)).size}${st.dets.some(d => d.fg) ? ' · <a href="#" id="dFgReset">сбросить ручные рамки</a>' : ''}</p>` : '') +
+      (hasE ? sheetPick() : '') +
       `<div class="row">${hasE ? '<button class="b" id="dToV">Розетки и выключатели → «ЭУИ Voltum»</button>' : ''}${hasL ? '<button class="b" id="dToK">Светильники → «КП Maytoni»</button>' : ''}<span class="mute">Площади помещений — из экспликации; по ним считается освещённость.</span></div>`;
     $('#dOut').innerHTML = h + '</div>';
     $('#dOut').querySelectorAll('[data-man]').forEach(x => x.onchange = () => { const v = x.value.trim(); if (v === '') delete st.manual[x.dataset.man]; else st.manual[x.dataset.man] = Math.max(0, +v || 0); results(); });
     $('#dOut').querySelectorAll('[data-fm]').forEach(x => x.onchange = () => { const [r, k] = x.dataset.fm.split('|'); const base = st.frameMan[r] || Object.assign({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, fr[r] || {}); base[k] = Math.max(0, +x.value || 0); st.frameMan[r] = base; results(); });
+    const dw = $('#dWith'); if (dw) dw.onchange = () => { st.withSheet = +dw.value || 0; drawGroups(); draw(); results(); };
     const fgr = $('#dFgReset'); if (fgr) fgr.onclick = e => { e.preventDefault(); st.dets.forEach(d => { delete d.fg; }); draw(); results(); };
     const toV = $('#dToV'); if (toV) toV.onclick = () => {
       const list = [];
@@ -840,7 +885,11 @@
         // составная позиция — по изделиям (если изделие не меняли вручную и найдено значками/марками, а не модулями)
         if (o.s.comp && o.s.vid === o.s.compVid && !st.dets.some(d => d.ti === o.i && d.mod)) { o.s.comp.forEach(p => list.push({ room: r, type: o.s.label + ' → ' + ((VOLTUM.catalog.items.find(x => x.id === p.id) || {}).n || p.id), qty: n * p.k, id: p.id })); return; }
         list.push({ room: r, type: o.s.label, qty: n, id: o.s.vid || '' }); });
-      const frames = {}; for (const r of rooms) frames[r] = st.frameMan[r] || fr[r] || null;
+      // значки другого листа того же плана (выключатели / розетки), отмеченного «учесть»: в КП — по помещениям
+      const ex = extDets(), exRooms = new Set();
+      ex.forEach(d => { const r = roomName(d.room); exRooms.add(r); const parts = d.comp ? d.comp.map(p => ({ id: p.id, k: p.k, t: d.label + ' → ' + ((VOLTUM.catalog.items.find(x => x.id === p.id) || {}).n || p.id) })) : [{ id: d.vid, k: 1, t: d.label }];
+        parts.forEach(p => { const was = list.find(x => x.room === r && x.id === p.id && x.type === p.t + ' (лист ' + st.withSheet + ')'); if (was) was.qty += p.k; else list.push({ room: r, type: p.t + ' (лист ' + st.withSheet + ')', qty: p.k, id: p.id }); }); });
+      const frames = {}; for (const r of new Set([...rooms, ...exRooms])) frames[r] = st.frameMan[r] || fr[r] || null;
       commitLearn('eui'); VOLTUM.setRows(list, frames); showTab('eui'); MTUI.toast && MTUI.toast('Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
     };
     const toP = add => {
