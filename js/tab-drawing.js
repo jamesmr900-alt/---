@@ -349,7 +349,8 @@
     st.rgb = st.rgb || SYM.rgbOf(st.cv);
     // ЭУИ «модулями в рамках»: модуль внутри квадратного значка легенды ищется сам по себе (на плане модули стоят в общей рамке)
     let modF = [];
-    if (st.mode === 'eui') { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region, st.exclude); SYM._dbgMF = [mf.n, mf.got];
+    if (st.mode === 'eui') { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
+      if (!append) st.modScheme = mf.handled.length ? mf.size : 0;
       if (mf.handled.length) { const h = new Set(mf.handled); modF = mf.found.map(d => Object.assign(d, { ti: act[d.ti].i, grp: 'mod' })); act = act.filter((o, k) => !h.has(k)); } }
     if (!act.length) { const found0 = modF; if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
@@ -536,19 +537,19 @@
   cv.addEventListener('pointerup', e => {
     if (!drag) return; const d = drag; drag = null; const { x, y } = d;
     if (st.tool === 'sample' && d.rect && d.rect.w > 4 && d.rect.h > 4) {
-      const bb = SYM.cropIcon(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h }) || { x: Math.round(d.rect.x), y: Math.round(d.rect.y), w: Math.round(d.rect.w), h: Math.round(d.rect.h) };
+      const bb = (st.mode === 'eui' && SYM.squareIn(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h })) || SYM.cropIcon(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h }) || { x: Math.round(d.rect.x), y: Math.round(d.rect.y), w: Math.round(d.rect.w), h: Math.round(d.rect.h) };
       const m = markIn({ x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h });
       const same = m && st.samples.findIndex(q => q.mark === m.s);
       if (m && same >= 0) { st.selSample = same; const n = runMarks(same); drawSamples(); drawGroups(); results(); setTool('pan'); setMsg(`Марка «${m.s}» уже есть в списке («${st.samples[same].label.slice(0, 40)}»): найдено ${st.dets.filter(o => o.ti === same).length}.`); draw(); return; }
-      const smp = addSample(m ? m.s : st.mode === 'eui' ? 'Розетка' : 'Светильник', bb, null); if (m) setMark(smp, m);
+      const smp = addSample(m ? m.s : st.mode === 'eui' ? 'Розетка' : 'Светильник', bb, null); if (m) setMark(smp, m); smp.man = true;
       st.selSample = st.samples.length - 1;
       if (m) { const n = runMarks(st.selSample); drawSamples(); drawGroups(); results(); setTool('pan'); setMsg(`Образец — марка «${m.s}» (подпись на плане): найдено ${n}. Подпишите позицию и выберите изделие справа.`); draw(); return; }
       drawSamples(); setTool('pan');
       setMsg('Образец добавлен. Подпишите его и выберите изделие справа, затем «Найти значки».');
     } else if (st.tool === 'more' && d.rect && d.rect.w > 4 && d.rect.h > 4) {
       const q = st.samples[st.selSample]; if (!q) { setMsg('Сначала выберите позицию в списке образцов (щелчок по строке).'); }
-      else { const bb = SYM.cropIcon(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h }) || { x: Math.round(d.rect.x), y: Math.round(d.rect.y), w: Math.round(d.rect.w), h: Math.round(d.rect.h) }, c = SYM.cut(st.ink, bb);
-        (q.extra = q.extra || []).push({ bb, g: c.g, w: c.w, h: c.h, used: false });
+      else { const bb = (st.mode === 'eui' && SYM.squareIn(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h })) || SYM.cropIcon(st.ink, { x0: d.rect.x, x1: d.rect.x + d.rect.w, y0: d.rect.y, y1: d.rect.y + d.rect.h }) || { x: Math.round(d.rect.x), y: Math.round(d.rect.y), w: Math.round(d.rect.w), h: Math.round(d.rect.h) }, c = SYM.cut(st.ink, bb);
+        (q.extra = q.extra || []).push({ bb, g: c.g, w: c.w, h: c.h, used: false, man: true });
         // сам обведённый значок — тоже найденный (если ещё не отмечен)
         if (!st.dets.some(o => near(o, bb))) { st.dets.push({ x: bb.x, y: bb.y, w: bb.w, h: bb.h, ti: st.selSample, c: 1, manual: true }); assignRooms(); }
         drawSamples(); drawGroups(); results();
@@ -723,5 +724,5 @@
     window.DRAWING_FULL = { enter, leave, load2 };
   })();
   window.addEventListener('tab-shown', e => { if (e.detail === 'drw') { if (st.cv && !st.view.s) fit(); draw(); } });
-  window.DRAWING = { setFrame: r => setFrame({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }), frameClusters: () => frameClusters(), frameCounts: () => frameCounts(), setRoomPoly: (i, P) => { st.selRoom = i; setPoly(P); }, roomAt, addSampleRect: (label, r) => { const bb = SYM.cropIcon(st.ink, { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }) || { x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }; const s = addSample(label, bb, null); drawSamples(); draw(); return s; }, st, results, autoRooms, frameInfo: () => frameCounts(), counts: () => counts() };
+  window.DRAWING = { setFrame: r => setFrame({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }), frameClusters: () => frameClusters(), frameCounts: () => frameCounts(), setRoomPoly: (i, P) => { st.selRoom = i; setPoly(P); }, roomAt, addSampleRect: (label, r) => { const bx = { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, bb = (st.mode === 'eui' && SYM.squareIn(st.ink, bx)) || SYM.cropIcon(st.ink, bx) || { x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }; const s = addSample(label, bb, null); s.man = true; drawSamples(); draw(); return s; }, st, results, autoRooms, frameInfo: () => frameCounts(), counts: () => counts() };
 })();

@@ -456,7 +456,19 @@
     const cs = comps(bin, w, ink.h, bb.x, bb.y, bb.x + bb.w, bb.y + bb.h), S0 = Math.min(bb.w, bb.h);
     const c = cs.filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.12 * cw) && cw > S0 * 0.45 && cw < S0 * 0.92 && Math.abs((c.x0 + c.x1) / 2 - (bb.x + bb.w / 2)) < S0 * 0.15 && Math.abs((c.y0 + c.y1) / 2 - (bb.y + bb.h / 2)) < S0 * 0.15 && boxDark(ink, c, 0.35) > 0.85; })
       .sort((p, q) => (q.x1 - q.x0) - (p.x1 - p.x0))[0];
-    return c ? { x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1 } : null;
+    if (c) return { x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1 };
+    // образец обведён вручную по самому модулю (на плане): модуль = весь значок
+    const own = cs.filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.12 * cw) && cw >= S0 * 0.85 && boxDark(ink, c, 0.35) > 0.85; }).sort((p, q) => (q.x1 - q.x0) - (p.x1 - p.x0))[0];
+    return own ? { x0: own.x0, y0: own.y0, x1: own.x1, y1: own.y1 } : null;
+  };
+  /** Ручной образец ЭУИ: квадрат-модуль с контуром внутри обведённого (контур модуля — не линия таблицы, срезать его нельзя). */
+  S.squareIn = (ink, box) => {
+    const w = ink.w, x0 = Math.max(1, Math.floor(box.x0)), y0 = Math.max(1, Math.floor(box.y0)), x1 = Math.min(w - 1, Math.ceil(box.x1)), y1 = Math.min(ink.h - 1, Math.ceil(box.y1)), bin = new Uint8Array(ink.g.length);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bin[y * w + x] = ink.g[y * w + x] > 0.35 ? 1 : 0;
+    const S0 = Math.min(x1 - x0, y1 - y0);
+    const sq = comps(bin, w, ink.h, x0, y0, x1, y1).filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.12 * cw) && cw >= S0 * 0.4 && cw >= 10 && c.x0 > x0 && c.y0 > y0 && c.x1 < x1 - 1 && c.y1 < y1 - 1 && boxDark(ink, c, 0.35) > 0.85; })
+      .sort((p, q) => (q.x1 - q.x0) - (p.x1 - p.x0))[0];
+    return sq ? { x: sq.x0 - 1, y: sq.y0 - 1, w: sq.x1 - sq.x0 + 3, h: sq.y1 - sq.y0 + 3 } : null;
   };
   function modDesc(ink, rgb, W, b) {   // рисунок внутри модуля (без контура) + цвет заливки
     const sw = b.x1 - b.x0 + 1, sh = b.y1 - b.y0 + 1, mx = Math.max(2, Math.round(sw * 0.12)), my = Math.max(2, Math.round(sh * 0.12));
@@ -476,18 +488,19 @@
       for (let y = ya2; y <= yb2; y++) for (let x = xa2; x <= xb2; x++) { n2++; const k = (y * ink.w + x) * 4; d2 += (ink.g[y * ink.w + x] || 0) > 0.6 && Math.max(rgb[k], rgb[k + 1], rgb[k + 2]) - Math.min(rgb[k], rgb[k + 1], rgb[k + 2]) < 40; } if (n2) v = Math.max(v, d2 / n2); }   // в вертикальной рамке пометка слева
     return v;   // залитая шапка ≈ 0,2–0,4; контурная дуга, клавиша, линия рамки ≈ 0,02–0,08
   }
-  S.findModules = (rgb, W, H, ink, samples, region, exclude) => {
+  S.findModules = (rgb, W, H, ink, samples, region, exclude, force) => {
     const tps = samples.map((s, i) => { const m = S.moduleOf(ink, s.bb); if (!m) return null; const md = modDesc(ink, rgb, W, m); return { i, size: m.x1 - m.x0 + 1, d: md.d, fill: md.fill, cap: capOf(ink, m, s.bb.y) }; });
-    const ok = tps.filter(Boolean); if (ok.length < 2) return { found: [], handled: [] };
+    const ok = tps.filter(Boolean); if (ok.length < (force ? 1 : 2)) return { found: [], handled: [] };
     const R = region || { x0: 0, y0: 0, x1: W, y1: H }, x0 = Math.max(1, Math.floor(R.x0)), y0 = Math.max(1, Math.floor(R.y0)), x1 = Math.min(W - 1, Math.ceil(R.x1)), y1 = Math.min(H - 1, Math.ceil(R.y1));
     const bin = new Uint8Array(ink.g.length); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bin[y * W + x] = ink.g[y * W + x] > 0.35 ? 1 : 0;
     const smin = Math.min(...ok.map(t => t.size)), smax = Math.max(...ok.map(t => t.size));
     const inEx = c => (exclude || []).some(e => (c.x0 + c.x1) / 2 > e.x0 && (c.x0 + c.x1) / 2 < e.x1 && (c.y0 + c.y1) / 2 > e.y0 && (c.y0 + c.y1) / 2 < e.y1);
-    const inSmp = c => samples.some(s => c.x0 < s.bb.x + s.bb.w && c.x1 > s.bb.x && c.y0 < s.bb.y + s.bb.h && c.y1 > s.bb.y);
+    const inSmp = c => samples.some(s => !s.man && c.x0 < s.bb.x + s.bb.w && c.x1 > s.bb.x && c.y0 < s.bb.y + s.bb.h && c.y1 > s.bb.y);
     let cand = comps(bin, W, H, x0, y0, x1, y1).filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.1 * cw) && cw >= smin * 0.75 && cw <= smax * 2 && !inEx(c) && !inSmp(c) && boxDark(ink, c, 0.35) > 0.88; });
     // размер модулей на плане — самый частый
     const hist = {}; cand.forEach(c => { const v = c.x1 - c.x0 + 1; hist[v] = (hist[v] || 0) + 1; }); let Sz = 0, bc = 0; for (const k in hist) { const v = hist[k] + (hist[+k - 1] || 0) + (hist[+k + 1] || 0); if (v > bc) { bc = v; Sz = +k; } }
     if (bc < 3) return { found: [], handled: [] };
+    if (force && force.size) Sz = force.size;   // «Найти ещё»: размер модулей уже известен по первому поиску
     cand = cand.filter(c => Math.abs(c.x1 - c.x0 + 1 - Sz) <= Math.max(2, Sz * 0.12));
     const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const found = []; S._dbgC = []; S._dbgM = { Sz, n: cand.length, tpl: ok.map(t => [t.i, t.size, t.fill.join(','), +t.d.sd.toFixed(3), +t.cap.toFixed(3)]) };
@@ -513,7 +526,7 @@
       if (best && bv >= 0.65) found.push({ x: c.x0 - 1, y: c.y0 - 1, w: c.x1 - c.x0 + 3, h: c.y1 - c.y0 + 3, ti: best.i, c: bv, margin: bv - b2, mod: true });
     }
     // модульная схема подтверждается, только если большинство квадратов на плане узнано (иначе это другой вид легенды — работает обычный поиск)
-    if (found.length < Math.max(5, cand.length * 0.6)) return { found: [], handled: [], n: cand.length, got: found.length };
+    if (!force && found.length < Math.max(5, cand.length * 0.6)) return { found: [], handled: [], n: cand.length, got: found.length };
     return { found, handled: ok.map(t => t.i), size: Sz, tplSize: smin, n: cand.length, got: found.length };
   };
   /** Главный цвет значка (насыщенный), если есть. */
