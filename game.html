@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Найди похожий</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612030851">
+<link rel="stylesheet" href="css/app.css?v=202612031004">
 <style>
 /* Игра «Найди похожий»: пользователи без ИИ пополняют общую память аналогов Барсика.
    Образец — светильник каталога, 4 варианта другой серии того же типа; выбор пишется в ту же базу, что и выбор в чате Барсика. */
@@ -38,6 +38,23 @@
 .gm-look{display:flex;gap:8px;flex-wrap:wrap}.gm-look input{flex:1;min-width:220px;font-size:16px;padding:9px 12px;border:1px solid #ccc;border-radius:8px}
 .gm-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:10px}
 .gm-res .gm-c{cursor:default}.gm-res .gm-im{height:150px}
+/* рейтинг, набор дня, Match */
+.gm-me{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#111;color:#fff;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+.gm-me b{color:#e2c48f}.gm-me a{color:#ccc;cursor:pointer;text-decoration:underline;font-size:12px}
+.gm-day{display:inline-block;background:#b08d57;color:#fff;border-radius:999px;padding:3px 10px;font-size:13px}
+.gm-toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);background:#111;color:#fff;border-radius:14px;padding:14px 22px;font-size:20px;z-index:50;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:center;pointer-events:none}
+.gm-toast small{display:block;font-size:14px;color:#ccc;margin-top:4px}.gm-toast b{color:#e2c48f}
+.gm-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60}
+.gm-modal>div{background:#fff;border-radius:14px;padding:20px;max-width:420px;width:92%}
+.gm-modal input{width:100%;font-size:16px;padding:9px 12px;border:1px solid #ccc;border-radius:8px;margin:4px 0 8px}
+.gm-modal .err{color:#b3261e;font-size:13px;min-height:18px}
+.gm-side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:22px}
+.gm-box{background:#fff;border:1px solid #e3e0da;border-radius:12px;padding:12px 14px}.gm-box h3{margin:0 0 8px}
+.gm-lb{width:100%;border-collapse:collapse;font-size:14px}.gm-lb td{padding:5px 6px;border-bottom:1px solid #f0ede8}
+.gm-lb tr.me td{background:#fbf6ec;font-weight:600}.gm-lb td.n{text-align:right;white-space:nowrap}
+.gm-tabs{display:flex;gap:6px;margin-bottom:8px}
+.gm-mt{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #f0ede8}.gm-mt b{color:#7a6a4f}
+@media(max-width:820px){.gm-side{grid-template-columns:1fr}}
 @media(max-width:820px){.gm-play{grid-template-columns:1fr}.gm-ref .gm-im{height:38vh}.gm-c .gm-im{height:22vh}}
 </style>
 </head>
@@ -47,18 +64,24 @@
   <nav><a href="index.html">Ассистент (ИИ)</a><a href="tools.html">Инструменты</a><a href="game.html" class="on">Найди похожий</a></nav>
 </header>
 <main class="gm">
-  <p class="mute" style="margin:0 0 10px">Слева — светильник (из каталога Maytoni или с сайтов других производителей). Выберите из четырёх тот, что <b>больше всего похож по виду</b> (силуэт, материал, цвет). Каждый ответ учит ассистента Барсика подбирать аналоги по фото. Клавиши 1–4, 0 — «ни один», пробел — пропустить.</p>
+  <p class="mute" style="margin:0 0 10px">Слева — светильник другого производителя. Выберите из четырёх светильников Maytoni и Freya тот, что <b>больше всего похож по виду</b> (силуэт, материал, цвет), или впишите свой вариант. Каждый ответ учит ассистента Барсика подбирать аналоги по фото. Клавиши 1–4, 0 — «ни один», пробел — пропустить.</p>
+  <div class="gm-me" id="me" hidden></div>
   <div class="gm-bar" id="cats"></div>
   <div id="play" class="mute">Загружаю каталог…</div>
+  <div class="gm-side" id="side" hidden>
+    <div class="gm-box"><h3>Таблица лидеров</h3><div class="gm-tabs"><button class="gm-chip on" data-lb="today">Сегодня</button><button class="gm-chip" data-lb="all">За всё время</button></div><div id="lb" class="mute">Загружаю…</div>
+      <p class="mute" style="font-size:12px;margin:8px 0 0">Баллы: выбор из четырёх — 1, свой вариант — 3, «ни один не похож» — 0. +2, если ответили не меньше трёх коллег и больше половины из них выбрали то же. Каждый образец засчитывается один раз.</p></div>
+    <div class="gm-box"><h3>Ваш Match</h3><div id="match" class="mute">Коллеги, чьи ответы чаще всего совпадают с вашими. Считается по образцам, на которые вы оба ответили (нужно от 10 общих) — проще всего через «Набор дня».</div></div>
+  </div>
   <section class="gm-sec">
     <h3>Что пользователи считают похожим</h3>
     <div class="gm-look"><input id="lookIn" placeholder="Артикул Maytoni, например MOD348PL-L18BBS3K"><button class="gm-btn" id="lookGo">Показать</button></div>
     <div id="lookOut" class="mute" style="margin-top:8px">Здесь видно, какие артикулы выбирали как похожие на заданный — без ИИ, по ответам пользователей.</div>
   </section>
 </main>
-<script src="js/config.js?v=202612030851"></script>
-<script src="js/engine.js?v=202612030851"></script>
-<script src="js/analogs.js?v=202612030851"></script>
+<script src="js/config.js?v=202612031004"></script>
+<script src="js/engine.js?v=202612031004"></script>
+<script src="js/analogs.js?v=202612031004"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
@@ -67,7 +90,15 @@
   let EXT = [], POOL = [];      // POOL — весь каталог другого производителя без подборки (data/ext-pool.json)      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
   // картинка образца: сначала напрямую с сайта (быстрее; Odeon медленно отвечает серверу Vercel), при ошибке — через прокси /api/img
   const extImg = u => /^(localhost|127\.)/.test(location.hostname) ? u : '/api/img?u=' + encodeURIComponent(u);
-  let cat = 0, pool = [], cur = null, mine = 0, lock = false;
+  let cat = 0, pool = [], fullPool = [], cur = null, mine = 0, lock = false;
+  // рейтинг (только на сайте — нужен /api/game): участник {nick, name}, набор дня — 20 одинаковых для всех образцов
+  const RATED = () => !ANALOGS.BUNDLE && (EXT.length || POOL.length);
+  let USER = null, DAY = null, DAILY = [], lbTab = 'today';
+  try { USER = JSON.parse(localStorage.getItem('maytoni_game_user') || 'null'); } catch (e) { }
+  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' });
+  const rng = seed => { let a = 0; for (const c of seed) a = (a * 31 + c.charCodeAt(0)) | 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  function dayState() { let d = null; try { d = JSON.parse(localStorage.getItem('maytoni_game_day') || 'null'); } catch (e) { } if (!d || d.d !== today()) d = { d: today(), done: [] }; return d; }
+  const saveDay = d => { try { localStorage.setItem('maytoni_game_day', JSON.stringify(d)); } catch (e) { } };
   try { mine = +localStorage.getItem('maytoni_game_n') || 0; } catch (e) { }
   const MATS = ['хруст', 'стекл', 'ткан', 'абаж', 'дерев', 'бетон', 'керам', 'мрамор', 'ротанг', 'бумаг', 'металл', 'акрил', 'кольц', 'шар', 'цилинд', 'конус', 'куб', 'каскад', 'бусин', 'подвеск', 'свеч', 'рожк', 'диск', 'плафон', 'сфер', 'полусфер', 'спирал', 'лист', 'цвет'];
   const words = x => ((x.n || '') + ' ' + (x.t || '')).toLowerCase().replace(/ё/g, 'е');
@@ -82,18 +113,21 @@
   const sim = (a, b) => { const A = new Set(ANALOGS.toks(tagsOf(a))), B = ANALOGS.toks(tagsOf(b)); const i = B.filter(x => A.has(x)).length; return i / (new Set([...A, ...B]).size || 1); };
   const seriesOf = x => (x.se || (MT.mediaOf(x.a) || {}).s || x.a.split('-')[0]).toLowerCase();
   let PHS = null;   // в артефакте — только артикулы, у которых есть фото в пакетах
+  const okMay = x => !/^TRA(?!.*DR)|^O-|^TRX|^TFC/.test(x.a) && x.g !== 'Outdoor' && !/комплектующ|аксессуар|адаптер|заглушк|коннектор|рассеивател|крепл|текстильн|уличн/i.test((x.t || '') + ' ' + (x.n || '')) && (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод', 'блок питания', 'контроллер'].includes(MT.kind(x));
   function buildPool() {
+    if (!fullPool.length) fullPool = MT.catalog.filter(okMay);
     const kinds = CATS[cat][1];
-    pool = MT.catalog.filter(x => !/^TRA(?!.*DR)|^O-|^TRX|^TFC/.test(x.a) && x.g !== 'Outdoor' && !/комплектующ|аксессуар|адаптер|заглушк|коннектор|рассеивател|крепл|текстильн|уличн/i.test((x.t || '') + ' ' + (x.n || '')) && (PHS ? PHS.has(x.a) : (x.i || MT.mediaOf(x.a))) && (MT.inPrice(x) || /^FR/.test(x.a)) && ['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный', 'встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод', 'блок питания', 'контроллер'].includes(MT.kind(x)) && (!kinds || kinds.includes(MT.kind(x))));
+    pool = buildPool.cur = fullPool.filter(x => !kinds || kinds.includes(MT.kind(x)));
   }
-  async function pickExt(fromPool) {
-    const kinds = CATS[cat][1], L = (fromPool ? POOL : EXT).filter(r => !kinds || kinds.includes(r.kind));
+  // fixed — образец набора дня: варианты строятся детерминированно (Math.random подменён на генератор от даты и образца), без «что выбирали люди» — у всех одинаковые
+  async function pickExt(fromPool, fixed) {
+    const kinds = fixed ? null : CATS[cat][1], L = fixed ? [fixed] : (fromPool ? POOL : EXT).filter(r => !kinds || kinds.includes(r.kind));
     if (!L.length) return null;
-    const r = L[Math.floor(Math.random() * L.length)];
+    const r = L[Math.floor(Math.random() * L.length)], pool = fixed ? fullPool : buildPool.cur;
     // 1) стартовый аналог (подобран по параметрам / куратором) 2) что уже выбирали люди 3) ближайшие по признакам того же типа
     const KEQ = { 'потолочный': ['потолочный', 'накладной'], 'накладной': ['накладной', 'потолочный'] }, ks = KEQ[r.kind] || [r.kind];
     const seed = (r.seed || []).map(a => MT.get(a)).filter(Boolean).slice(0, 3);
-    const voted = (await ANALOGS.similarTo('ext:' + r.id)).map(v => MT.get(v.article)).filter(Boolean).slice(0, 2);
+    const voted = fixed ? [] : (await ANALOGS.similarTo('ext:' + r.id)).map(v => MT.get(v.article)).filter(Boolean).slice(0, 2);
     const q = new Set(ANALOGS.toks([r.name, r.desc], r.kind)), same = pool.filter(x => ks.includes(MT.kind(x)));
     const sc = same.map(x => [x, ANALOGS.toks(tagsOf(x)).filter(w => q.has(w)).length + Math.random() * 0.9]).sort((a, b) => b[1] - a[1]).map(z => z[0]);
     const items = [], have = new Set(), used = new Set();
@@ -101,9 +135,23 @@
     seed.forEach(x => add(x, true)); voted.forEach(x => add(x, true));
     for (const x of [...sc.slice(0, 12), ...same.sort(() => Math.random() - 0.5)]) { if (items.length >= 4) break; add(x); }
     for (const x of sc.slice(0, 12)) { if (items.length >= 4) break; add(x, true); }   // ленты/блоки одной серии — добираем без правила «разные серии»
-    return items.length >= 3 ? { ext: r, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: items.sort(() => Math.random() - 0.5) } : null;
+    return items.length >= 3 ? { ext: r, daily: !!fixed, ref: { a: r.name, n: r.desc || '', t: r.kind }, items: items.sort(() => Math.random() - 0.5) } : null;
+  }
+  // набор дня: 20 образцов, одинаковых для всех (генератор от даты): 16 декоративных + 4 технических
+  function buildDaily() {
+    const R = rng('day:' + today()), dec = new Set(['подвесной', 'настенный', 'потолочный', 'настольный', 'напольный']);
+    const take = (L, n) => { const out = [], used = new Set(); for (let k = 0; out.length < n && k < n * 50 && L.length; k++) { const r = L[Math.floor(R() * L.length)]; if (!used.has(r.id)) { used.add(r.id); out.push(r); } } return out; };
+    const all = [...EXT, ...POOL].sort((a, b) => a.id < b.id ? -1 : 1);
+    DAILY = [...take(all.filter(r => dec.has(r.kind)), 16), ...take(all.filter(r => !dec.has(r.kind)), 4)];
+  }
+  async function dailyRound() {
+    const st = dayState(), r = DAILY.find(x => !st.done.includes(x.id)); if (!r) return null;
+    const save = Math.random; Math.random = rng('opt:' + today() + ':' + r.id);
+    try { const e = await pickExt(true, r); if (e) return e; } finally { Math.random = save; }
+    st.done.push(r.id); saveDay(st); return dailyRound();   // для образца не нашлось вариантов — пропускаем
   }
   async function pickRound() {
+    if (RATED() && USER && DAILY.length) { const d = await dailyRound(); if (d) return d; }
     // образец — только товар другого производителя (курируемые ext-refs ~15%, остальное — пул сайтов); варианты — Maytoni.
     // Раунды «Maytoni к Maytoni» — только если образцов других производителей нет (артефакт: чужие картинки там не грузятся)
     if (EXT.length || POOL.length) {
@@ -131,7 +179,8 @@
     lock = false; cur = await pickRound();
     if (!cur) { $('#play').innerHTML = '<p>В этой категории мало товаров с фото — выберите другую.</p>'; return; }
     const r = cur.ref, E = cur.ext;
-    const refBox = E ? `<div class="gm-ref"><h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" referrerpolicy="no-referrer" src="${esc(E.img)}" data-px="${esc(extImg(E.img))}" onerror="if(this.dataset.px&&this.src!==new URL(this.dataset.px,location.href).href){this.src=this.dataset.px}else{this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))}"></div>
+    const st = dayState(), badge = cur.daily ? `<div style="margin-bottom:6px"><span class="gm-day">Набор дня · ${Math.min(st.done.length + 1, DAILY.length)} из ${DAILY.length}</span> <span class="mute" style="font-size:12px">одинаковый для всех — по нему считаются проценты и Match</span></div>` : '';
+    const refBox = E ? `<div class="gm-ref">${badge}<h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" referrerpolicy="no-referrer" src="${esc(E.img)}" data-px="${esc(extImg(E.img))}" onerror="if(this.dataset.px&&this.src!==new window.URL(this.dataset.px,location.href).href){this.src=this.dataset.px}else{this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))}"></div>
       <div class="gm-src">Источник: <a href="${esc(E.url)}" target="_blank" rel="noopener">${esc(E.site)}</a></div></div>`
       : `<div class="gm-ref"><h2>${esc(r.a)}</h2><div class="mute">${esc((r.n || '').slice(0, 110))}</div>${img(r.a)}</div>`;
     $('#play').innerHTML = `<div class="gm-play">${refBox}
@@ -140,7 +189,7 @@
       <div class="gm-own"><b>Свой вариант</b> <span class="mute">— знаете артикул Maytoni, который похож больше? Впишите его.</span>
         <input id="own" placeholder="Артикул или название серии, например MOD538 или Boulder" autocomplete="off"><div class="gm-sug" id="sug"></div></div></div></div>`;
     $('#play').querySelectorAll('.gm-c').forEach(c => c.onclick = () => answer(+c.dataset.i));
-    $('#none').onclick = () => answer(-1); $('#skip').onclick = () => round();
+    $('#none').onclick = () => answer(-1); $('#skip').onclick = () => skip();
     $('#own').oninput = suggest; $('#own').onkeydown = e => { if (e.key === 'Enter') { const b = $('#sug button'); if (b) b.click(); } };
     fill($('#play'));
   }
@@ -153,8 +202,23 @@
     $('#sug').innerHTML = L.map(x => `<button data-own="${esc(x.a)}"><span class="gm-im" data-ph="${esc(x.a)}" style="width:44px;height:44px"></span><span><b>${esc(x.a)}</b><br><span class="mute">${esc((x.n || '').slice(0, 40))}</span></span></button>`).join('') || '<span class="mute">не нашёл — проверьте артикул</span>';
     $('#sug').querySelectorAll('[data-own]').forEach(b => b.onclick = () => answer(-2, b.dataset.own)); fill($('#sug'));
   }
-  function answer(i, own) {
-    if (lock || !cur) return; lock = true;
+  function skip() { if (lock || !cur) return; if (cur.daily) { const st = dayState(); st.done.push(cur.ext.id); saveDay(st); } round(); }
+  // «Ни один не похож»: сначала предложить свой вариант; «Да» — остаёмся на образце (можно выбрать цифру или вписать артикул)
+  function askOwn() {
+    return new Promise(res => {
+      const m = document.createElement('div'); m.className = 'gm-modal';
+      m.innerHTML = `<div><h3 style="margin:0 0 6px">Хотите предложить свой вариант?</h3><p class="mute" style="margin:0 0 14px">Впишите артикул Maytoni или Freya, который похож больше — за свой вариант 3 балла. «Ни один не похож» баллов не даёт.</p><div class="gm-act" style="margin:0"><button class="gm-btn gm-gh" data-v="0">Нет, дальше</button><button class="gm-btn" data-v="1">Да</button></div></div>`;
+      document.body.appendChild(m); m.querySelector('[data-v="1"]').focus();
+      const done = v => { m.remove(); document.removeEventListener('keydown', kd, true); res(v); };
+      const kd = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+      document.addEventListener('keydown', kd, true);
+      m.querySelectorAll('[data-v]').forEach(b => b.onclick = () => done(b.dataset.v === '1'));
+    });
+  }
+  async function answer(i, own) {
+    if (lock || !cur) return;
+    if (i === -1 && !own) { lock = true; const yes = await askOwn(); lock = false; if (yes) { const o = $('#own'); o && o.focus(); return; } }
+    lock = true;
     const R = cur.ext;
     const ev = R ? { src: 'game', refArt: 'ext:' + R.id, ref: R.name.slice(0, 200), kind: R.kind, toks: ANALOGS.toks([R.name, R.desc], R.kind), shown: cur.items.map(x => x.a) }
       : { src: 'game', refArt: cur.ref.a, ref: (cur.ref.n || '').slice(0, 200), kind: MT.kind(cur.ref), toks: ANALOGS.toks(tagsOf(cur.ref)), shown: cur.items.map(x => x.a) };
@@ -162,9 +226,67 @@
     else if (i >= 0) { ev.chosen = cur.items[i].a; ev.pos = i + 1; const el = $(`.gm-c[data-i="${i}"]`); el && el.classList.add('gm-done'); } else ev.none = true;
     ANALOGS.record(ev);
     mine++; try { localStorage.setItem('maytoni_game_n', mine); } catch (e) { }
-    score(); setTimeout(round, i >= 0 || own ? 350 : 150);
+    if (cur.daily) { const st = dayState(); st.done.push(cur.ext.id); saveDay(st); }
+    score();
+    if (RATED() && USER && R) { rate('ext:' + R.id, ev.chosen || '-', !!own); setTimeout(round, 900); } else setTimeout(round, i >= 0 || own ? 350 : 150);
   }
-  function score() { $('#score').textContent = `Ваших ответов: ${mine}`; }
+  // ответ → сервер: баллы, сколько коллег ответили так же; плашка на 1,5 с
+  async function rate(ref, choice, own) {
+    let r; try { r = await (await fetch('/api/game', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'ans', nick: USER.nick, ref, choice, own }) })).json(); } catch (e) { return; }
+    if (!r || !r.ok) { if (r && /представьтесь/.test(r.error || '')) { USER = null; register(); } return; }
+    const pct = r.others ? Math.round(r.same * 100 / r.others) : null;
+    const line = r.repeat ? 'Этот образец вы уже оценивали — баллы не начисляются' : r.others ? `${pct}% коллег ответили так же (${r.same} из ${r.others})` : 'Вы ответили первым на этот образец';
+    toast(r.repeat ? '·' : r.points ? `<b>+${r.points}</b>${r.bonus ? ' · совпали с большинством!' : ''}` : '0 баллов', line);
+    if (!r.repeat) { USER.pts = r.total; meBar(); if (++rate.n % 5 === 0) loadBoard(); }
+  }
+  rate.n = 0;
+  function toast(big, small) { document.querySelectorAll('.gm-toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'gm-toast'; t.innerHTML = `${big}<small>${esc(small)}</small>`; document.body.appendChild(t); setTimeout(() => t.remove(), 1500); }
+  // участник: имя, фамилия, ник (ник уникален; тот же ник + имя — вход с другого устройства)
+  function register() {
+    if (document.querySelector('.gm-modal')) return;
+    const m = document.createElement('div'); m.className = 'gm-modal';
+    m.innerHTML = `<div><h3 style="margin:0 0 6px">Представьтесь для таблицы лидеров</h3><p class="mute" style="margin:0 0 10px;font-size:13px">Имя и фамилия видны коллегам в рейтинге. Ник — любое прозвище, по нему вас узнают в таблице; с ним же можно войти с другого устройства.</p>
+      <input id="rgF" placeholder="Имя" autocomplete="given-name"><input id="rgL" placeholder="Фамилия" autocomplete="family-name"><input id="rgN" placeholder="Ник, например Светлячок или LampMaster">
+      <div class="err" id="rgE"></div><div class="gm-act" style="margin:0"><button class="gm-btn" id="rgGo">Играть</button></div></div>`;
+    document.body.appendChild(m); m.querySelector('#rgF').focus();
+    const go = async () => {
+      const f = m.querySelector('#rgF').value.trim(), l = m.querySelector('#rgL').value.trim(), n = m.querySelector('#rgN').value.trim();
+      if (f.length < 2 || l.length < 2 || n.length < 2) { m.querySelector('#rgE').textContent = 'Заполните имя, фамилию и ник'; return; }
+      m.querySelector('#rgE').textContent = '…';
+      let r; try { r = await (await fetch('/api/game', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'reg', nick: n, name: f + ' ' + l }) })).json(); } catch (e) { m.querySelector('#rgE').textContent = 'Нет связи с сервером, попробуйте ещё раз'; return; }
+      if (!r.ok) { m.querySelector('#rgE').textContent = r.error || 'Не получилось'; return; }
+      USER = { nick: r.nick, name: r.name }; try { localStorage.setItem('maytoni_game_user', JSON.stringify(USER)); } catch (e) { }
+      m.remove(); meBar(); loadBoard(); round();
+    };
+    m.querySelector('#rgGo').onclick = go; m.querySelectorAll('input').forEach(x => x.onkeydown = e => { if (e.key === 'Enter') go(); });
+  }
+  function meBar() {
+    const el = $('#me'); if (!RATED() || !USER) { el.hidden = true; return; }
+    const st = dayState(), left = DAILY.filter(r => !st.done.includes(r.id)).length;
+    el.hidden = false;
+    el.innerHTML = `<span>Игрок: <b>${esc(USER.nick)}</b> · ${esc(USER.name)}</span><span>Баллы: <b>${USER.pts ?? '…'}</b>${USER.place ? ` · место <b>${USER.place}</b>` : ''}</span><span>${left ? `Набор дня: осталось <b>${left}</b> из ${DAILY.length}` : 'Набор дня пройден ✓ — дальше свободная игра'}</span><a id="meOut">сменить игрока</a>`;
+    $('#meOut').onclick = () => { if (!confirmOut()) return; USER = null; try { localStorage.removeItem('maytoni_game_user'); } catch (e) { } meBar(); register(); };
+  }
+  const confirmOut = () => true;
+  async function loadBoard() {
+    if (!RATED()) return; $('#side').hidden = false;
+    let r; try { r = await (await fetch('/api/game?nick=' + encodeURIComponent(USER ? USER.nick : ''))).json(); } catch (e) { $('#lb').textContent = 'Таблица недоступна'; return; }
+    if (r.storage === false) { $('#lb').textContent = 'Хранилище не подключено'; return; }
+    loadBoard.r = r; if (USER && r.all && r.all.me) { USER.pts = r.all.me.points; USER.place = r.all.me.place; meBar(); }
+    drawBoard(); loadMatch();
+  }
+  function drawBoard() {
+    const r = loadBoard.r; if (!r) return; const B = r[lbTab] || { top: [] };
+    const row = x => `<tr class="${x.me ? 'me' : ''}"><td>${x.place}</td><td><b>${esc(x.nick)}</b><br><span class="mute" style="font-size:12px">${esc(x.name)}</span></td><td class="n">${x.points} б.</td><td class="n mute">${x.answers} отв.</td></tr>`;
+    $('#lb').innerHTML = B.top.length ? `<table class="gm-lb">${B.top.map(row).join('')}${B.me && B.me.place > 10 ? '<tr><td colspan="4" class="mute">…</td></tr>' + row(B.me) : ''}</table>` : '<span class="mute">Пока никто не набрал баллов — будьте первым!</span>';
+  }
+  async function loadMatch() {
+    if (!USER) return;
+    let r; try { r = await (await fetch('/api/game?op=match&nick=' + encodeURIComponent(USER.nick))).json(); } catch (e) { return; }
+    $('#match').innerHTML = r.match && r.match.length ? r.match.map((m, i) => `<div class="gm-mt"><span>${i === 0 ? '💛 ' : ''}<b>${esc(m.nick)}</b> · ${esc(m.name)}</span><span><b>${m.pct}%</b> <span class="mute">(${m.same} из ${m.common})</span></span></div>`).join('') + '<p class="mute" style="font-size:12px;margin:8px 0 0">Доля одинаковых ответов на общих образцах.</p>'
+      : `<span class="mute">Пока мало общих образцов с коллегами (нужно от 10). Проходите «Набор дня» — он одинаковый для всех. Вы ответили на ${r.mine || 0} образцов.</span>`;
+  }
+  function score() { $('#score').textContent = RATED() && USER ? '' : `Ваших ответов: ${mine}`; }
   function cats() {
     $('#cats').innerHTML = CATS.map((c, i) => `<button class="gm-chip${i === cat ? ' on' : ''}" data-c="${i}">${esc(c[0])}</button>`).join('') + '<span class="gm-score" id="score"></span>';
     $('#cats').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cat = +b.dataset.c; cats(); buildPool(); round(); });
@@ -172,7 +294,8 @@
   }
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
-    if (/^[1-4]$/.test(e.key)) answer(+e.key - 1); else if (e.key === '0') answer(-1); else if (e.key === ' ') { e.preventDefault(); round(); }
+    if (document.querySelector('.gm-modal')) return;
+    if (/^[1-4]$/.test(e.key)) answer(+e.key - 1); else if (e.key === '0') answer(-1); else if (e.key === ' ') { e.preventDefault(); skip(); }
   });
   async function look() {
     const a = $('#lookIn').value.trim().toUpperCase(); if (!a) return;
@@ -182,8 +305,11 @@
     $('#lookOut').innerHTML = `<div class="gm-res">${sim2.map(s => { const y = MT.get(s.article) || {}; return `<div class="gm-c">${img(s.article)}<b>${esc(s.article)}</b><span class="n">${esc(y.n || '')}</span><span class="mute">выбрали ${s.votes} раз</span></div>`; }).join('')}</div>`;
     fill($('#lookOut'));
   }
+  document.querySelectorAll('[data-lb]').forEach(b => b.onclick = () => { lbTab = b.dataset.lb; document.querySelectorAll('[data-lb]').forEach(x => x.classList.toggle('on', x === b)); drawBoard(); });
   $('#lookGo').onclick = look; $('#lookIn').onkeydown = e => { if (e.key === 'Enter') look(); };
-  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); if (!ANALOGS.BUNDLE) { EXT = await ANALOGS.extRefs(); try { POOL = await (await fetch('data/ext-pool.json?v=' + (window.ASSET_V || ''))).json(); } catch (e) { } } buildPool(); cats(); round(); })();
+  (async () => { await MT.loadCatalog('data/catalog.json'); await MT.loadMedia(); PHS = await ANALOGS.photoSet(); if (!ANALOGS.BUNDLE) { EXT = await ANALOGS.extRefs(); try { POOL = await (await fetch('data/ext-pool.json?v=' + (window.ASSET_V || ''))).json(); } catch (e) { } } buildPool(); cats();
+    if (RATED()) { buildDaily(); meBar(); loadBoard(); if (!USER) { $('#play').innerHTML = '<p class="mute">Представьтесь, чтобы играть в рейтинг.</p>'; register(); return; } }
+    round(); })();
 }
 </script>
 </body>
