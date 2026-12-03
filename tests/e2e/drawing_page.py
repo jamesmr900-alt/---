@@ -23,7 +23,7 @@ async def main():
         print(await pg.evaluate("DRAWING.st.samples.map((s,i)=>s.label.slice(0,26)+': '+DRAWING.st.dets.filter(d=>d.ti===i).length+(s.qty!=null?'/'+s.qty:'')).join(' | ')"))
         print('dbgE', await pg.evaluate('JSON.stringify(SYM._dbgE)'))
         print('dbgS', await pg.evaluate('JSON.stringify(SYM._dbgS)'))
-        print('dbg', await pg.evaluate('JSON.stringify(SYM._dbg)'))
+        print('dbg', await pg.evaluate('JSON.stringify(SYM._dbgMF)'))
         print('glyph', await pg.evaluate("JSON.stringify(DRAWING.st.samples.map(s=>{const g=SYM.glyphColor(DRAWING.st.rgb||SYM.rgbOf(DRAWING.st.cv),DRAWING.st.cv.width,s.bb);return g&&[g.c,g.inner,g.bb.w,g.bb.h]}))"))
         print('byc', await pg.evaluate("JSON.stringify(DRAWING.st.dets.slice(0,5).map(d=>[d.byColor,d.grp]))"))
         print('size', await pg.evaluate("DRAWING.st.symSize"), await pg.evaluate("DRAWING.st.samples.map(s=>{const f=SYM.fillOf(DRAWING.st.rgb,DRAWING.st.cv.width,s.bb);return f?f.col.map(v=>Math.round((1-v)*255)).join(',')+' '+f.fb.w+'x'+f.fb.h:'-'})"))

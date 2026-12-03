@@ -75,8 +75,11 @@
       let bestE = 0, bestL = 0;
       for (let i = 1; i <= st.doc.numPages; i++) {
         const { items } = await SYM.pageItems(st.doc, i, 1), all = items.map(x => x.s).join(' ');
-        const t = (all.match(/План.{5,110}?(?:\(\d\s*этаж\)|\d-го этажа)/i) || [SYM.title(items)])[0].slice(0, 110);
-        const kind = /экспликац[а-я]*\s+механизм|электроустановочн[а-я]*\s+оборудован|план[а-я ,.]{0,40}розет/i.test(all) ? 'eui' : /расстановки\s+светильник|привязки\s+осветит|план\s+освещени|осветительн[а-я]*\s+прибор/i.test(all) ? 'light' : /экспликац[а-я]*\s+помещени/i.test(all) ? 'rooms' : '';
+        // название листа: «План … (N этаж)»; иначе — короткая строка «План …» из штампа («План электрики. Выключатели»); иначе — самый крупный текст
+        const plan = items.find(x => /^План\s/i.test(x.s) && x.s.length < 90);
+        const t = (all.match(/План.{5,110}?(?:\(\d\s*этаж\)|\d-го этажа)/i) || [plan ? plan.s : SYM.title(items)])[0].slice(0, 110);
+        const sheetList = /ведомост[а-я]*\s+(чертеж|листов)|состав\s+проекта|содержание/i.test(all) && (all.match(/План\s/gi) || []).length > 3;   // ведомость листов — не план
+        const kind = sheetList ? '' : plan && /розет|выключат|электроустан|ЭУИ/i.test(plan.s) ? 'eui' : plan && /освещени|светильник/i.test(plan.s) ? 'light' : /экспликац[а-я]*\s+механизм|электроустановочн[а-я]*\s+оборудован|план[а-я ,.]{0,40}розет/i.test(all) ? 'eui' : /расстановки\s+светильник|привязки\s+осветит|план\s+освещени|осветительн[а-я]*\s+прибор/i.test(all) ? 'light' : /экспликац[а-я]*\s+помещени/i.test(all) ? 'rooms' : '';
         const pf = all.match(/план[^.]{0,140}?(?:\d\s*[-–]?\s*(?:го|й)?\s*этаж|(?:перв|втор|трет|четв)[а-я]*\s+этаж)/i);
         st.titles.push({ n: i, t, kind, floor: SYM.floorOf(t) || (pf ? SYM.floorOf(pf[0]) : 0) });
         if (kind === 'eui' && !bestE) bestE = i; if (kind === 'light' && !bestL) bestL = i;
@@ -126,6 +129,7 @@
       const bb = b1 && b0 ? (b0.w * b0.h <= b1.w * b1.h ? b0 : b1) : b1 || b0; if (!bb) continue;   // из двух вариантов ячейки — более точный (меньший)
       if (r.label.length > 90 || /^\d+\.\s/.test(r.label) || /^(примечани|конфигурац|рассматривать)/i.test(r.label)) continue;   // примечания под таблицей — не позиции
       const m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
+      if (st.mode === 'eui' && !m) squareTrim(bb);   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
       const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
       if (m && smp.kind === 'light' && window.KPM) {   // марка подсказывает тип: Br — бра, Tr — трек
         const hint = /^(br|бр)/i.test(m.s) && !/бра|настен/i.test(r.label) ? 'Бра настенный ' : /^(tr|тр)\d/i.test(m.s) && !/трек|шинопровод/i.test(r.label) ? 'Шинопровод трек ' : '';
@@ -179,9 +183,15 @@
     if (eui || (st.mode === 'eui' && !/светил|люстр|бра|подвес|спот|трек/i.test(s.label))) { s.kind = 'eui'; s.vid = m.id || ''; s.a = ''; }
     else { s.kind = 'light'; s.vid = ''; if (!keepA || !s.a) { const r = window.KPM ? KPM.suggest(s.label) : { a: '', why: '' }; s.a = r.a; s.why = r.why; s.alts = r.alts; } }
   }
+  /** Значок в квадратной рамке с пометкой сверху (клавиша, дуга розетки): оставить квадрат — верхний край квадрата = первая сверху длинная горизонталь. */
+  function squareTrim(bb) {
+    if (bb.h < bb.w * 1.15) return;
+    const g = st.ink.g, W = st.ink.w, long = y => { let c = 0; for (let x = bb.x; x < bb.x + bb.w; x++) c += g[y * W + x] > 0.3; return c > bb.w * 0.75; };
+    for (let y = bb.y; y < bb.y + bb.h - bb.w * 0.6; y++) if (long(y)) { const cut = y - bb.y; if (cut > 2) { bb.y = y - 1; bb.h -= cut - 1; } return; }
+  }
   function addSample(label, bb, qty) {
     const i = st.samples.length, c = SYM.cut(st.ink, bb);
-    const fr = /рамк/i.test(label) ? +((label.match(/(\d)\s*-?\s*пост/i) || label.match(/(\d)/) || [])[1] || 0) : 0;
+    const fr = /рамк|^рам[аы](?![а-яё])/i.test(label) ? +((label.match(/(\d)\s*-?\s*пост/i) || label.match(/(\d)/) || [])[1] || 0) || 9 : 0;   // рамка без числа постов (иллюстрация в легенде) — не ищется, посты считаются по значкам вплотную
     const s = { label, bb, qty, g: c.g, w: c.w, h: c.h, color: COLORS[i % COLORS.length], on: !fr, frame: fr || 0, extra: [] };
     classify(s);
     st.samples.push(s); return s;
@@ -337,6 +347,11 @@
   /** Поиск по списку шаблонов {s, i}; append — добавить к найденному, ничего не сбрасывая. */
   async function runFind(act, append) {
     st.rgb = st.rgb || SYM.rgbOf(st.cv);
+    // ЭУИ «модулями в рамках»: модуль внутри квадратного значка легенды ищется сам по себе (на плане модули стоят в общей рамке)
+    let modF = [];
+    if (st.mode === 'eui') { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region, st.exclude); SYM._dbgMF = [mf.n, mf.got];
+      if (mf.handled.length) { const h = new Set(mf.handled); modF = mf.found.map(d => Object.assign(d, { ti: act[d.ti].i, grp: 'mod' })); act = act.filter((o, k) => !h.has(k)); } }
+    if (!act.length) { const found0 = modF; if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
     const k = byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1;
     if (SYM.cfg.rescale !== false && Math.abs(k - 1) > 0.08 && k > 0.3 && k < 3) {
@@ -346,7 +361,7 @@
       st._tpl = { cv2, bbs, k }; byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region, { rgb: rgb2, W: cv2.width, ink: ink2, bbs });
     }
     if (!append) st.symSize = [byC.size, byC.tplSize, st._tpl ? st._tpl.k : 1];
-    let found = byC.found.map(d => Object.assign(d, { ti: act[d.ti].i }));
+    let found = byC.found.map(d => Object.assign(d, { ti: act[d.ti].i })).concat(modF);
     const rest = byC.noColor.map(k => act[k]);
     // цветные значки без контура — по цветовой маске (4 поворота); чёрно-белые — по рисунку
     const byCol = new Map(), bw = [];

@@ -19,6 +19,8 @@
     if (/карточ/.test(s)) return { id: 'card' };
     if (/перекрест/.test(s)) return { id: two ? 'cross2' : 'cross1' };
     if (/проходн/.test(s)) return { id: (two ? 'pass2' : 'pass1') + (led ? '_led' : '') };
+    if (/переключ/.test(s) && !/жалюзи|штор/.test(s)) return { id: (two ? 'pass2' : 'pass1') + (led ? '_led' : ''), why: 'переключатель = проходной выключатель' };
+    if (/регулятор\s+тепл|тепл[а-я]*\s+пол/.test(s)) return { id: 'thermo', why: 'терморегулятор тёплого пола' };
     if (/выключ/.test(s)) return { id: three ? 'sw3' : (two ? 'sw2' : 'sw1') + (led ? '_led' : '') };
     if (/hdmi/.test(s)) return { id: 'hdmi' };
     if (/акуст/.test(s)) return { id: 'audio' };
