@@ -10,7 +10,11 @@ safe = lambda a: re.sub(r'[^A-Za-z0-9._-]', '_', a)
 NS = {'xdr': 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing', 'a': 'http://schemas.openxmlformats.org/drawingml/2006/main',
       'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
 done = {}
-for f in sorted(glob.glob(SRC + '*_2026_NEW.xlsx')):
+# прежние фото (позиции, снятые с прайса, добавленные вручную) не теряются; новые прайсы их обновляют
+PREV = json.load(open(f'{OUT}/index.json')) if os.path.exists(f'{OUT}/index.json') else {}
+# PH_FOR=<файл со списком артикулов> — этим же артикулам крупное фото 448 px для игры и коллажей (data/ph/<артикул>.webp)
+PH_FOR = set(open(os.environ['PH_FOR']).read().split()) if os.environ.get('PH_FOR') else set(); PH_DONE = []
+for f in sorted(glob.glob(SRC + '*_2026_NEW*.xlsx')):
     wb = openpyxl.load_workbook(f, read_only=True, data_only=True); ws = wb.worksheets[0]
     rows = list(ws.iter_rows(values_only=True)); hdr = None
     for i, r in enumerate(rows[:10]):
@@ -40,8 +44,12 @@ for f in sorted(glob.glob(SRC + '*_2026_NEW.xlsx')):
                 im = Image.open(io.BytesIO(z.read(path))).convert('RGB'); im.thumbnail((160, 160))
                 bg = Image.new('RGB', (160, 160), 'white'); bg.paste(im, ((160 - im.width) // 2, (160 - im.height) // 2))
                 bg.save(f'{OUT}/{safe(art)}.jpg', quality=72, optimize=True); done[art] = safe(art)
+                if art in PH_FOR:
+                    big = Image.open(io.BytesIO(z.read(path))).convert('RGB'); big.thumbnail((448, 448)); big.save(f'data/ph/{safe(art)}.webp', 'WEBP', quality=72); PH_DONE.append(art)
             except Exception as e:
                 pass
     print(os.path.basename(f), len(done) - n0)
+for k, v in PREV.items(): done.setdefault(k, v)
+if PH_FOR: print('data/ph:', len(PH_DONE)); json.dump(PH_DONE, open('/tmp/ph_xlsx.json', 'w'))
 json.dump(done, open(f'{OUT}/index.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print('всего', len(done))

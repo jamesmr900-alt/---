@@ -7,6 +7,7 @@ U=(sys.argv[1] if len(sys.argv)>1 else '.').rstrip('/')+'/'
 def f(p): return glob.glob(U+p)[0]
 src={'Technical':f('*Technical_2026_NEW.xlsx'),'Decor':f('*____Maytoni_2026_NEW.xlsx'),'Outdoor':f('*Outdoor_2026_NEW.xlsx'),
      'Ledstrip':f('*Ledstrip_2026_NEW.xlsx'),'Control':f('*Lighting_control_2026_NEW.xlsx'),'Voltega':f('*Voltega_2026_NEW.xlsx')}
+if glob.glob(U+'*Freya_2026_NEW*.xlsx'): src['Freya']=f('*Freya_2026_NEW*.xlsx')   # Freya — свой прайс (декоративный свет)
 def num(v):
     if v is None or (isinstance(v,float) and math.isnan(v)): return None
     if isinstance(v,(int,float)): return round(float(v),2)
@@ -19,12 +20,12 @@ for cat,p in src.items():
     d=pd.read_excel(p,header=3,dtype={'Артикул':str})
     for _,r in d.iterrows():
         a=s(r.get('Артикул'))
-        if not a: continue
+        if not a or re.search(r'[а-яА-ЯёЁ]', a): continue   # строки-разделы прайса («Хрусталь», «Лофт») — не артикулы
         if 'Бренд' in r and s(r['Бренд']) is None: continue
         g=lambda *ks: next((r[k] for k in ks if k in r and s(r[k]) is not None),None)
         it=dict(a=a,g=cat,n=s(g('Полное наименование','Наименование (тип)')),c=s(g('Коллекция')),se=s(g('Серия')),
             t=s(g('Тип светильника','Тип продукта','Наименование (тип)')),col=s(g('Цвет','Цвет араматуры','Цвет свечения')),
-            st=s(g('Статус')),p=num(g('РРЦ, руб.','РРЦ, шт')),pm=num(g('РРЦ, м')),
+            st=s(g('Статус')),p=num(g('РРЦ, руб.','РРЦ, шт','РРЦ')),pm=num(g('РРЦ, м')),
             w=num(g('Мощность','Мощность, W','Выходная мощность')),lm=num(g('Световой Поток','Световой поток, Лм')),
             k=s(g('Цветовая температура','Цветовая температура, K','Цветовая температура, К')),ang=num(g('Угол рассеивания')),
             ip=s(g('IP','Класс IP')),cap=s(g('Цоколь')),dim=s(g('Диммирование','Диммируемая')),ctl=s(g('Управление')),
@@ -84,8 +85,35 @@ EXTRA = [{"a": "C038WL-L3B3K1", "g": "Decor", "n": "Настенный свет�
 for e in EXTRA:
     if not any(x['a'] == e['a'] for x in d): d.append(dict(e))
 dst=sys.argv[2] if len(sys.argv)>2 else 'data/catalog.json'
+# цены с сайта maytoni.ru для позиций, которых нет в прайсах 2026 или они там без цены (data/site-prices.json; собирается со страниц товаров)
+import os
+SITE = 'data/site-prices.json'
+if os.path.exists(SITE):
+    NRM = lambda v: re.sub(r'[^a-z0-9а-я]', '', v.lower()); sp = json.load(open(SITE)); byn = {}
+    for x in d: byn.setdefault(NRM(x['a']), []).append(x)
+    for e in sp['items']:
+        xs = byn.get(NRM(e['a'])) or []
+        if any(y.get('p') and y.get('g') != 'Catalog' for y in xs): continue   # уже есть в прайсе (под другим написанием артикула)
+        x = next((y for y in xs if y['a'] == e['a']), xs[0] if xs else None)
+        if x is None: x = {'a': e['a'], 'g': 'Catalog'}; d.append(x)
+        x['p'] = e['p']; x['st'] = 'цена с сайта ' + sp['date']
+        if e.get('n'): x['n'] = e['n']
+        if x.get('g') == 'Catalog':
+            a = e['a'].upper(); x['g'] = 'Decor' if re.match(r'(DIA|H\d|MOD|P\d|C\d{3}[A-Z]{2}-\d)', a) else 'Control' if re.match(r'(71\d{4}|72\d{4})$', a) else 'Technical'
+# поля, которых нет в новых прайсах (фото i/ph, комплектность, из прежних прайсов и maytoni_catalog), берутся из прежнего каталога;
+# позиции, которых нет нигде, остаются как «снят с прайса» (старые КП и проекты их находят)
+if os.path.exists(dst):
+    KEEP = {'i', 'ph', 'acc', 'comp', 'v', 'mat', 'ang', 'lm', 'led', 'ledt', 'mw', 'nl', 'h', 'l', 'wd', 'dm', 'cap', 'cri', 'w', 'k', 'ip', 't', 'dim', 'c', 'n', 'note', 'se', 'col', 'surf', 'mount'}
+    prev = {x['a']: x for x in json.load(open(dst)) if x.get('g') != 'Voltum'}; have = {x['a'] for x in d}
+    for x in d:
+        o_ = prev.get(x['a'])
+        if o_:
+            for k in KEEP:
+                if k not in x and k in o_: x[k] = o_[k]
+    for a, o_ in prev.items():
+        if a not in have: y = {k: v for k, v in o_.items() if k in KEEP or k in ('a', 'se')}; y.update(g='Catalog', st='снят с прайса'); d.append(y)
 # ЭУИ Voltum: свой прайс РРЦ (scripts/voltum_price.py); нет файла в папке — раздел берётся из прежнего каталога
-import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 vf=glob.glob(U+'*Voltum*.xlsx')
 if vf:
     import voltum_price; d=[x for x in d if x.get('g')!='Voltum']+voltum_price.items(vf[0])

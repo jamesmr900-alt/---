@@ -66,7 +66,7 @@
     if (x.g === 'Voltum') return 'eui';
     if (['Control'].includes(x.g) || CONTROL_KINDS.includes(kind(x))) return 'control';
     if (x.g === 'Voltega' || ['лампа', 'модуль'].includes(kind(x))) return 'source';
-    if (x.g === 'Decor' || x.g === 'Outdoor') return 'decor';
+    if (x.g === 'Decor' || x.g === 'Outdoor' || x.g === 'Freya') return 'decor';
     return 'tech';
   }
 
