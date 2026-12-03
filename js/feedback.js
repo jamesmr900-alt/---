@@ -52,7 +52,8 @@
     let w = document.getElementById('fbBox');
     if (!w) {
       const css = document.createElement('style');
-      css.textContent = `#fbBox{position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+      css.textContent = `#fbBox[hidden]{display:none!important}
+#fbBox{position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 #fbBox .fb{background:#fff;border-radius:14px;box-shadow:0 12px 44px rgba(0,0,0,.3);width:min(520px,calc(100vw - 24px));padding:16px 18px;font-size:14px;color:#222}
 #fbBox h3{margin:0 0 6px;font-size:17px}#fbBox textarea{width:100%;box-sizing:border-box;min-height:130px;font:inherit;padding:8px;border:1px solid #ccc;border-radius:8px}
 #fbBox .r{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}#fbBox .m{color:#777;font-size:12.5px}#fbBox button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #17171a;cursor:pointer}
