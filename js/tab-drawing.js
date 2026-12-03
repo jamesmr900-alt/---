@@ -64,8 +64,8 @@
   const prog = t => { const p = $('#dProg'); p.hidden = !t; p.textContent = t || ''; };
 
   /* ---------- загрузка ---------- */
-  $('#dPdf').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
+  $('#dPdf').onchange = async e => { const f = e.target.files[0]; if (!f) return; SAVE.file(f); await loadFile(f); };
+  async function loadFile(f) {
     st.fileName = f.name;
     if (/\.(dwg|dxf)$/i.test(f.name)) { await openDwg(f); return; }
     st.dwg = null;
@@ -90,7 +90,44 @@
       $('#dMode').value = st.titles[pick - 1].kind === 'light' ? 'light' : 'eui';
       setMsg(`Листов: ${st.doc.numPages}. Выбран лист ${pick}. Нажмите «Открыть лист».`);
     } catch (err) { setMsg('Не удалось прочитать PDF: ' + err.message); }
-  };
+  }
+  /* ---------- сохранение работы: файл и всё найденное/исправленное переживают обновление страницы ----------
+     IndexedDB maytoni_drw: file — последний открытый PDF/DWG, state — лист, образцы, значки, правки, помещения, рамки. */
+  const SAVE = (() => {
+    const open = () => new Promise((ok, no) => { const r = indexedDB.open('maytoni_drw', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const put = async (k, v) => { try { const d = await open(); await new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); d.close(); } catch (e) { } };
+    const get = async k => { try { const d = await open(); const v = await new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); d.close(); return v; } catch (e) { return null; } };
+    const del = async () => { try { const d = await open(); await new Promise(ok => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').clear(); t.oncomplete = ok; t.onerror = ok; }); d.close(); } catch (e) { } };
+    let last = '', busy = false;
+    const snap = () => {
+      if (!st.cv || !st.fileName || st.restoring) return null;
+      const sm = st.samples.map(q => { const o = {}; for (const k in q) if (!/^(g|_)/.test(k) && k !== 'extra') o[k] = q[k]; o.extra = (q.extra || []).map(e => ({ bb: e.bb, used: e.used, man: e.man })); return o; });
+      const dets = st.dets.map(d => { const o = Object.assign({}, d); delete o.room; return o; });
+      return { v: 1, file: st.fileName, page: st.page, mode: st.mode, region: st.region, samples: sm, dets, rejected: st.rejected || [], manual: st.manual, frameMan: st.frameMan, rooms: st.rooms, learnSent: [...(st.learnSent || [])], t: Date.now() };
+    };
+    async function tick() { if (busy) return; const o = snap(); if (!o) return; const j = JSON.stringify(Object.assign({}, o, { t: 0 })); if (j === last) return; busy = true; last = j; await put('state', o); busy = false; }
+    setInterval(tick, 3000); addEventListener('beforeunload', () => { tick(); });
+    return { file: f => { last = ''; put('file', { name: f.name, blob: f, t: Date.now() }); put('state', null); }, get, del, tick, reset: () => { last = ''; } };
+  })();
+  window.DRAWING_SAVE = SAVE;
+  /** Вернуть работу после обновления страницы: открыть тот же файл и лист, подставить образцы, значки, правки и помещения. */
+  async function restore() {
+    if (st.fileName) return;   // пользователь уже открыл файл сам
+    const [F, S] = await Promise.all([SAVE.get('file'), SAVE.get('state')]); if (!F || !F.blob || st.fileName) return;
+    st.restoring = true;
+    try {
+      const f = new File([F.blob], F.name, { type: F.blob.type || 'application/pdf' });
+      setMsg(`Восстанавливаю «${F.name}»…`); await loadFile(f);
+      if (!S || S.file !== F.name || !S.page) { setMsg(`Открыт прежний файл «${F.name}». Выберите лист и нажмите «Открыть лист».`); return; }
+      $('#dPage').value = S.page; $('#dMode').value = S.mode || 'eui'; await $('#dOpen').onclick();
+      st.samples = S.samples.map(q => { const c = SYM.cut(st.ink, q.bb); const o = Object.assign({}, q, { g: c.g, w: c.w, h: c.h }); o.extra = (q.extra || []).map(e => { const ce = SYM.cut(st.ink, e.bb); return Object.assign({}, e, { g: ce.g, w: ce.w, h: ce.h }); }); return o; });
+      st.dets = S.dets || []; st.rejected = S.rejected || []; st.manual = S.manual || {}; st.frameMan = S.frameMan || {}; if (S.region) st.region = S.region;
+      if (S.rooms && S.rooms.length) st.rooms = S.rooms; st.learnSent = new Set(S.learnSent || []);
+      rebuildZones(); assignRooms(); drawRooms(); drawSamples(); drawGroups(); draw(); results();
+      setMsg(`Работа восстановлена: «${F.name}», лист ${S.page}, значков ${st.dets.length}${st.rejected.length ? `, удалённых вами ${st.rejected.length}` : ''}. Сохраняется сама; новый файл — кнопкой выше.`);
+    } catch (e) { setMsg('Не удалось восстановить прошлую работу: ' + e.message + '. Откройте файл заново.'); }
+    finally { st.restoring = false; SAVE.reset(); }
+  }
   /** DWG/DXF: один лист — пространство модели. Значки берутся из объектов чертежа (блоки, индексы DIALux), картинка — для проверки. */
   async function openDwg(f) {
     setMsg('Загружаю модуль чтения DWG (первый раз ~8 МБ)…');
@@ -156,6 +193,7 @@
       setMsg(st.dwgInfo.mode === 'dialux' ? `DWG (экспорт DIALux): позиций ${v.length}, светильников по индексам ${n}${st.dwgInfo.title ? ' — «' + st.dwgInfo.title + '»' : ''}. Количество посчитано по объектам чертежа; ленты — в метрах и бухтах. Сверьте с таблицей «Число» справа.`
         : v.length ? `DWG: типов значков (блоков) ${v.length}${st.dwgInfo.samples.some(s => s.inLegend) ? ' из условных обозначений' : ''}, найдено ${n}. Лишние типы снимите галочкой, подпись и модель поправьте справа. Значки, нарисованные без блоков, ищутся как в PDF: «▭ образец» → «Найти значки».`
         : `DWG: блоков-значков не найдено. Обведите значок инструментом «▭ образец» и нажмите «Найти значки» — поиск по картинке, как в PDF.`); return; }
+    if (!st.samples.length) { setMsg(`Лист ${st.page}: условные обозначения (легенда) не распознаны, помещений — ${st.rooms.length}. Обведите по одному значку каждого вида инструментом «▭ образец» и нажмите «Найти значки». Если легенда на листе есть — сообщите об ошибке (⚑ Ошибка?) и пришлите этот PDF разработчику.`); return; }
     setMsg(`Лист ${st.page}: образцов из таблицы — ${st.samples.length}${lg.rows.length > st.samples.length ? ` (из ${lg.rows.length} строк)` : ''}, помещений — ${st.rooms.length}. Проверьте образцы и нажмите «Найти значки». Если значок не взялся — инструмент «образец».`);
   };
   /** Значки из объектов DWG: блоки или индексы DIALux. Совпавший с образцом из легенды блок получает его подпись. */
@@ -774,6 +812,7 @@
     cv2.addEventListener('dblclick', () => { fit2(); draw2(); });
     window.DRAWING_FULL = { enter, leave, load2 };
   })();
+  setTimeout(() => { restore(); }, 200);
   window.addEventListener('tab-shown', e => { if (e.detail === 'drw') { if (st.cv && !st.view.s) fit(); draw(); } });
   window.DRAWING = { setFrame: r => setFrame({ x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }), frameClusters: () => frameClusters(), frameCounts: () => frameCounts(), setRoomPoly: (i, P) => { st.selRoom = i; setPoly(P); }, roomAt, addSampleRect: (label, r) => { const bx = { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, bb = (st.mode === 'eui' && SYM.squareIn(st.ink, bx)) || SYM.cropIcon(st.ink, bx) || { x: r[0], y: r[1], w: r[2] - r[0], h: r[3] - r[1] }; const s = addSample(label, bb, null); s.man = true; drawSamples(); draw(); return s; }, st, results, autoRooms, frameInfo: () => frameCounts(), counts: () => counts() };
 })();
