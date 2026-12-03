@@ -72,7 +72,7 @@ for slug, x in src['items'].items():
     url = URL.format(slug)
     if site == 'lampsshop.ru':  # Maytoni/Freya в магазине — не образцы; картинки — через их оптимизатор (сервер :8443 не всегда отвечает)
         if x.get('g') in MAY or re.search(r'maytoni|freya', x.get('n', ''), re.I): continue
-        x = {**x, 'i': 'https://lampsshop.ru/_next/image?url=' + quote(x['i'], safe='') + '&w=384&q=75'} if x.get('i') else x
+        x = {**x, 'i': ('https://lampsshop.ru' + x['i']) if x['i'].startswith('/') else 'https://lampsshop.ru/_next/image?url=' + quote(x['i'], safe='') + '&w=384&q=75'} if x.get('i') else x  # /media/… — напрямую (оптимизатор отвечает 400)
     im = IMG + (quote(x['i'], safe='/:%') if site == 'crystallux.ru' else x.get('i', ''))
     if not k or not x.get('i') or url in have or im in imgs: continue
     have.add(url); imgs.add(im)  # одна позиция на фото (варианты ЦТ/цвета с одной картинкой — один образец)
