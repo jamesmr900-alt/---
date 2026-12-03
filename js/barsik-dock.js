@@ -19,7 +19,7 @@
   let frame = null;
   function size() { box.style.width = Math.min(st.w, innerWidth - 24) + 'px'; box.style.height = Math.min(st.h, innerHeight - 24) + 'px'; }
   function open() {
-    if (!frame) { frame = document.createElement('iframe'); frame.src = 'index.html?embed=1' + (window.ASSET_V ? '&v=' + window.ASSET_V : ''); frame.title = 'Барсик'; box.appendChild(frame); }
+    if (!frame) { frame = document.createElement('iframe'); frame.src = 'index.html?embed=1' + (window.ASSET_V ? '&v=' + window.ASSET_V : ''); frame.title = 'Барсик'; frame.allow = 'fullscreen'; frame.setAttribute('allowfullscreen', ''); box.appendChild(frame); }
     box.hidden = false; btn.hidden = true; st.open = true; save(); size();
     setTimeout(() => { try { frame.contentDocument.querySelector('#inp').focus(); } catch (e) { } }, 300);
   }
@@ -37,6 +37,14 @@
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };
   addEventListener('resize', () => { if (!box.hidden) size(); });
+  // чертёж или 3D на весь экран — окошко Барсика прячется (и кнопка, и открытое окно), по выходу — возвращается как было
+  let hideFs = false, rafQ = 0;
+  function fsCheck() { rafQ = 0; const fe = document.fullscreenElement;
+    const h = !!((fe && fe !== document.documentElement && fe !== document.body) || document.querySelector('.drw-full, .mt3d-full'));
+    if (h === hideFs) return; hideFs = h; btn.style.visibility = box.style.visibility = h ? 'hidden' : ''; }
+  const fsQ = () => { if (!rafQ) rafQ = requestAnimationFrame(fsCheck); };
+  document.addEventListener('fullscreenchange', fsQ);
+  new MutationObserver(fsQ).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
   window.BARSIK = { open, close, get frame() { return frame; } };
   if (st.open) open();
 })();

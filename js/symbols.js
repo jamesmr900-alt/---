@@ -30,6 +30,14 @@
     for (const it of items) { const k = Math.round(it.y / (3 * (it.h / 10 || 1))); if (!m.has(k)) m.set(k, []); m.get(k).push(it); }
     return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([, its]) => { its.sort((a, b) => a.x - b.x); let s = '', x = -1e9; for (const it of its) { s += (it.x - x > it.h * 0.8 ? '   ' : ' ') + it.s; x = it.x + it.w; } return { s: s.trim(), items: its, y: its[0].y, x: its[0].x }; });
   };
+  /** Строки по базовой линии с допуском (разный кегль в одной строке — одна строка: «01» и «ХОЛЛ» в экспликации помещений). */
+  S.linesOf2 = items => {
+    const srt = items.slice().sort((a, b) => a.y - b.y), L = [];
+    for (const it of srt) { let ln = null;
+      for (let j = L.length - 1; j >= 0 && j >= L.length - 8; j--) { const q = L[j]; if (Math.abs(q.y - it.y) < Math.min(q.h, it.h || q.h) * 0.3) { ln = q; break; } }
+      if (ln) ln.its.push(it); else L.push({ y: it.y, h: it.h || 10, its: [it] }); }
+    return L.map(({ its }) => { its.sort((a, b) => a.x - b.x); let s = '', x = -1e9; for (const it of its) { s += (it.x - x > it.h * 0.8 ? '   ' : ' ') + it.s; x = it.x + it.w; } return { s: s.trim(), items: its, y: its[0].y, x: its[0].x }; });
+  };
   S.title = items => { const big = items.filter(i => i.s.length > 6).sort((a, b) => b.h - a.h)[0]; return big ? S.linesOf(items).find(l => l.items.includes(big)).s : ''; };
   S.floorOf = text => { const m = String(text).match(/\((\d)\s*этаж\s*\)|(\d)\s*[-–]?\s*(?:го|й|ый|ого)?\s*этаж/i); if (m) return +(m[1] || m[2]); const w = String(text).match(/(перв|втор|трет|четв|пят)[а-я]*\s+этаж/i); return w ? ['перв', 'втор', 'трет', 'четв', 'пят'].indexOf(w[1].toLowerCase()) + 1 : 0; };
   S.render = async (doc, n, scale) => {
@@ -47,14 +55,15 @@
   S.TYPE_RX = TYPE_RX;
   /** Строки таблицы обозначений: подпись (и количество, если есть) + место значка слева от подписи. */
   S.legendRows = (items, W) => {
-    const lines = S.linesOf(items), rows = [];
+    const lines = S.linesOf(items), rows = [], stops = [];
     const head = items.find(i => /экспликац[а-я]*\s+механизм|спецификаци[а-я]*\s+розет/i.test(i.s)) || items.find(i => /экспликац[а-я]*\s+светильник|ведомост[а-я]*\s+(светильник|по\s+электрик|осветит)|спецификаци[а-я]*\s+(светильник|осветит)/i.test(i.s)) || items.find(i => /условные\s+обозначени/i.test(i.s));
     const near = i => !head || (i.y > head.y - head.h && i.y < head.y + head.h * 8 && Math.abs(i.x - head.x) < W * 0.35);
     const uo = items.find(i => /^УО$/i.test(i.s) && near(i)) || items.find(i => /^(обознач|усл\.?(\s|$)|усл\.?\s*об|2d|символ|изображ|знак)/i.test(i.s) && i.s.length <= 16 && near(i));   // заголовок колонки, а не подпись «Обозначение группы светильников»
     const qh = items.find(i => /^(кол|коли)/i.test(i.s) && !/уч/i.test(i.s) && (!head || (i.y > head.y - head.h && i.y < head.y + head.h * 8))), rightLim = qh ? qh.x - 2 : 1e9;
     for (const ln of lines) {
       for (let k = 0; k < ln.items.length; k++) {
-        const it = ln.items[k]; if (!TYPE_RX.test(it.s) || /^(вывод|электровывод|э-вывод|кабель(?!-?\s*канал)|короб|щит)/i.test(it.s) || /^[а-яё(]/.test(it.s) || /\+7|e-?mail|www\.|тел\.?\s*:|телефон\s*:/i.test(ln.s)) continue;
+        const it = ln.items[k]; if (/^(вывод|электровывод|э-вывод)/i.test(it.s)) stops.push(it);   // строка «Вывод провода» — не позиция, но граница соседних ячеек
+        if (!TYPE_RX.test(it.s) || /^(вывод|электровывод|э-вывод|кабель(?!-?\s*канал)|короб|щит)/i.test(it.s) || /^[а-яё(]/.test(it.s) || /\+7|e-?mail|www\.|тел\.?\s*:|телефон\s*:/i.test(ln.s)) continue;
         if (head && (it.y < head.y - 2 || Math.abs(it.x - head.x) > W * 0.25)) continue;    // только в блоке обозначений
         if (qh && (it.x > rightLim || it.x < qh.x - W * 0.3)) continue;
         let label = it.s, j = k + 1, qty = null;
@@ -91,7 +100,9 @@
       if (xs.length >= 2) for (let i = rows.length - 1; i >= 0; i--) if (rows[i].cable && Math.abs(rows[i].x - mx) > rows[i].h * 3) rows.splice(i, 1); }   // линия групп и заголовок листа — не значки
     // окно значка по высоте — между серединами соседних строк (значок стоит по центру блока подписи, а подпись бывает в 2–3 строки)
     if (rows.length > 1) { rows.sort((a, b) => a.y - b.y); const cy = r => (r.y - r.h * 0.85 + r.yb + r.h * 0.15) / 2, cs = rows.map(cy), dd = cs.slice(1).map((c, i) => c - cs[i]).filter(d => d > 2).sort((a, b) => a - b), pitch = dd[dd.length >> 1];
-      if (isFinite(pitch)) rows.forEach((r, i) => { const up = i ? (cs[i] - cs[i - 1]) / 2 : pitch / 2, dn = i < rows.length - 1 ? (cs[i + 1] - cs[i]) / 2 : pitch / 2; r.icon.y0 = cs[i] - Math.min(up, pitch * 0.75); r.icon.y1 = cs[i] + Math.min(dn, pitch * 0.75); }); }
+      if (isFinite(pitch)) rows.forEach((r, i) => { const up = i ? (cs[i] - cs[i - 1]) / 2 : pitch / 2, dn = i < rows.length - 1 ? (cs[i + 1] - cs[i]) / 2 : pitch / 2; r.icon.y0 = cs[i] - Math.min(up, pitch * 0.75); r.icon.y1 = cs[i] + Math.min(dn, pitch * 0.75);
+        // между строками — пропущенная строка «Вывод…» (её значок не наш): окно — до середины между ней и этой строкой
+        stops.forEach(t => { if (Math.abs(t.x - r.x) > r.h * 3) return; const ct = t.y - t.h * 0.35; if (ct < cs[i] && ct > r.icon.y0 - r.h) r.icon.y0 = Math.max(r.icon.y0, (ct + cs[i]) / 2); if (ct > cs[i] && ct < r.icon.y1 + r.h) r.icon.y1 = Math.min(r.icon.y1, (ct + cs[i]) / 2); }); }); }
     const lx = Math.min(...rows.map(r => Math.min(r.x, r.icon.x0)), head ? head.x : 1e9, uo ? uo.x : 1e9);
     return { rows, head, qh, panelX: head ? Math.min(head.x - W * 0.02, (isFinite(lx) ? lx : head.x) - W * 0.01) : null };
   };
@@ -126,10 +137,10 @@
   /** Экспликация помещений: номер → название, площадь. */
   S.roomTable = items => {
     S._fh = []; const out = []; let fl = 0;
-    for (const ln of S.linesOf(items)) {
+    for (const ln of S.linesOf2(items)) {
       const fm = ln.s.match(/^\s*(\d)\s*[-–]?\s*(?:й|ой|ый)?\s*этаж|^\s*(перв|втор|трет)[а-я]*\s+этаж/i); if (fm && !/\d+[.,]\d/.test(ln.s)) { fl = fm[1] ? +fm[1] : ['перв', 'втор', 'трет'].indexOf(fm[2].toLowerCase()) + 1; (S._fh = S._fh || []).push({ y: ln.y, fl }); }
       const m = ln.s.match(/(?:^|\s)(\d{1,2})\s+([А-ЯЁA-Z][А-Яа-яёЁA-Za-z0-9 \-\/.,()]{2,40}?)\s+(\d{1,3}[.,]\d{1,2})(?:\s|$)/);
-      if (m && !/итого|всего|этаж$|натуральн|сильвер|\bral\b|цвет|матов|глянц|покрыти|отделк|краск|ламинат|паркет|керамогр/i.test(m[2])) { const ni = ln.items.find(i => i.s === m[1]) || ln.items[0]; out.push({ no: +m[1], name: m[2].replace(/\s+/g, ' ').trim(), S: +m[3].replace(',', '.'), y: ln.y, x: ni.x, floor: fl }); }
+      if (m && !/итого|всего|общая площ|этаж$|натуральн|сильвер|\bral\b|цвет|матов|глянц|покрыти|отделк|краск|ламинат|паркет|керамогр/i.test(m[2])) { const ni = ln.items.find(i => i.s === m[1]) || ln.items[0]; out.push({ no: +m[1], name: m[2].replace(/\s+/g, ' ').trim(), S: +m[3].replace(',', '.'), y: ln.y, x: ni.x, floor: fl }); }
     }
     // строки с названием в две строки: номер по центру ячейки, название выше/ниже — собрать по колонке номеров
     if (out.length) { const cx = out.map(r => r.x).sort((a, b) => a - b)[out.length >> 1], ys = out.map(r => r.y), yMin = Math.min(...ys), yMax = Math.max(...ys), pitch = (yMax - yMin) / Math.max(1, out.length - 1) || 60;
@@ -466,6 +477,10 @@
     // типичный размер значка
     const hist = {}; boxes.forEach(({ b }) => { const bw = b[2] - b[0], bh = b[3] - b[1]; if (Math.abs(bw - bh) <= 2 && Math.max(bw, bh) >= 6) hist[Math.max(bw, bh)] = (hist[Math.max(bw, bh)] || 0) + 1; });
     let Sz = 0, best = -1; for (const k in hist) { const c = (hist[k] || 0) + (hist[+k - 1] || 0) * 0.5 + (hist[+k + 1] || 0) * 0.5; if (c > best) { best = c; Sz = +k; } }
+    S._dbgHist = Object.assign({}, hist);
+    // мелкий пик (кусочки заливки внутри значка, 5–7 px) против размытого пика размера значков на плане (15–18 px): считать «окном» ±12 %
+    { let s2 = 0, b2 = -1; for (const k in hist) { let c = 0; for (const j in hist) if (Math.abs(j - k) <= Math.max(1, k * 0.12)) c += hist[j]; if (c > b2 || (c === b2 && +k > s2)) { b2 = c; s2 = +k; } }
+      if (!S.cfg.oldSz && s2 > Sz * 1.6 && b2 >= best * 1.5) Sz = s2; }
     if (!Sz) return { found: [], noColor: tps.map((t, i) => (t ? null : i)).filter(v => v != null) };
     // соседние части одного значка (половинки двухклавишного выключателя)
     for (const col of pal) {
@@ -736,7 +751,7 @@
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = ((y + y0) * W + x + x0) * 4, r = rgb[k], gg = rgb[k + 1], b = rgb[k + 2];
       const d = Math.max(Math.abs(r - col[0]), Math.abs(gg - col[1]), Math.abs(b - col[2])), s2 = Math.max(r, gg, b) - Math.min(r, gg, b);
       // сглаженные края — частичное совпадение: оттенок тот же, насыщенность меньше
-      let v = d < 40 && !(sat >= 20 && sat < 60 && s2 < sat * 0.5) ? 1 : 0;   // бледный цвет (сиреневый) не путать с серыми линиями плана if (!v && sat > 60 && s2 > 25) { const hue = (c) => Math.atan2(Math.sqrt(3) * (c[1] - c[2]), 2 * c[0] - c[1] - c[2]); const dh = Math.abs(hue([r, gg, b]) - hue(col)); if (Math.min(dh, 2 * Math.PI - dh) < 0.35) v = Math.min(1, s2 / sat); }
+      let v = d < 40 && !(sat >= 20 && sat < 60 && s2 < sat * 0.5) ? 1 : 0;   // бледный цвет (сиреневый) не путать с серыми линиями плана if (!v && sat > 60 && s2 > (S.cfg.oldInk ? 25 : 12)) { const hue = (c) => Math.atan2(Math.sqrt(3) * (c[1] - c[2]), 2 * c[0] - c[1] - c[2]); const dh = Math.abs(hue([r, gg, b]) - hue(col)); if (Math.min(dh, 2 * Math.PI - dh) < 0.35) v = Math.min(1, (S.cfg.oldInk ? 1 : 1.6) * s2 / sat); }
       g[y * w + x] = v; }
     return { g, w, h };
   };

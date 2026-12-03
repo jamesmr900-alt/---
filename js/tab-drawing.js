@@ -6,7 +6,7 @@
   'use strict';
   const { $, esc } = MTUI;
   const el = document.querySelector('section[data-p="drw"]'); if (!el) return;
-  const SC = 3;   // масштаб рендера листа: 3 px на pt (тонкие линии значков различимы)
+  let SC = 3;   // масштаб рендера листа: 3 px на pt (тонкие линии значков различимы); «чёткость ×2» — 6 px на pt (мелкие значки)
   const COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324', '#469990', '#800000', '#808000', '#000075', '#bfef45', '#fabed4'];
   const st = { doc: null, page: 0, cv: null, ink: null, items: [], mode: 'eui', samples: [], dets: [], rooms: [], draft: null, hover: null, zones: null, walls: null, region: null, view: { s: 0.4, x: 0, y: 0 }, tool: 'pan', selSample: 0, selRoom: 0, hlRoom: -1, manual: {}, frameMan: {}, titles: [] };
   el.innerHTML = `
@@ -15,6 +15,8 @@
       <label class="b ghost" style="cursor:pointer">PDF / DWG проекта…<input type="file" id="dPdf" accept=".pdf,.dwg,.dxf" hidden></label>
       <label>Лист<select id="dPage" style="min-width:320px"><option value="">— загрузите PDF —</option></select></label>
       <label>Что считаем<select id="dMode"><option value="eui">розетки и выключатели (ЭУИ)</option><option value="light">светильники</option></select></label>
+      <label title="Мелкие значки (лист крупного формата, масштаб 1:80–1:100) лучше различаются, если лист отрисовать крупнее. «Авто» — крупнее, когда значки в легенде совсем мелкие. Поиск при ×2 идёт дольше.">Чёткость<select id="dSharp"><option value="0">авто</option><option value="3">обычная</option><option value="6">×2 (мелкие значки)</option></select></label>
+      <label title="Этаж этого листа. При «КП в ЭУИ Voltum» к названиям помещений добавится «1 этаж. »; этажи складываются в один КП отдельными строками.">Этаж<select id="dFloor"><option value="0">нет</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="-1">подвал</option><option value="-2">мансарда</option></select></label>
       <button class="b" id="dOpen">Открыть лист</button>
       <span class="mute" id="dMsg">Подойдёт план розеток и выключателей или план светильников (PDF, DWG или DXF). Образцы значков берутся из экспликации / условных обозначений на этом же листе.</span>
     </div></div>
@@ -147,8 +149,10 @@
   $('#dPage').onchange = () => { const p = st.titles[+$('#dPage').value - 1]; if (p && (p.kind === 'eui' || p.kind === 'light')) $('#dMode').value = p.kind; };
   $('#dOpen').onclick = async () => {
     if (!st.doc && !st.dwg) { setMsg('Сначала загрузите PDF или DWG.'); return; }
-    snapSheet();   // найденное на прежнем листе — для общих рамок (розетки на одном листе, выключатели на другом)
-    st.page = +$('#dPage').value; st.mode = $('#dMode').value; setMsg('Открываю лист…'); await new Promise(r => setTimeout(r, 20));
+    const again = st._sharpAgain; st._sharpAgain = false;
+    if (!again) snapSheet();   // найденное на прежнем листе — для общих рамок (розетки на одном листе, выключатели на другом)
+    const shv = +$('#dSharp').value; if (!again) SC = st.dwg ? 3 : shv || 3;
+    st.page = +$('#dPage').value; st.mode = $('#dMode').value; setMsg(SC > 3 ? 'Открываю лист в высокой чёткости…' : 'Открываю лист…'); await new Promise(r => setTimeout(r, 20));
     st.cv = await renderPage(SC); st.ink = SYM.ink(st.cv);
     const pi = st.dwg ? { items: DWG.items(st.dwg), W: st.cv.width } : await SYM.pageItems(st.doc, st.page, SC); st.items = pi.items;
     st.hlRoom = -1; st.roomMap = null;
@@ -167,6 +171,7 @@
       { const x0 = Math.max(0, Math.round(r.icon.x0)), x1 = Math.min(st.ink.w - 1, Math.round(r.icon.x1)), full = y => { let c = 0; for (let x = x0; x <= x1; x++) c += st.ink.g[y * st.ink.w + x] > 0.3; return c > (x1 - x0 + 1) * 0.6; };
         let up = -1, dn = -1; for (let y = Math.round(r.y - r.h * 0.3); y > r.y - r.h * 5 && y > 0; y--) if (full(y)) { up = y; break; }
         for (let y = Math.round(r.y + r.h * 0.1); y < r.y + r.h * 6 && y < st.ink.h - 1; y++) if (full(y)) { dn = y; break; }
+        if (!SYM.cfg.noClamp && up > 0 && up < icon0.y0 - r.h * 0.6) up = -1; if (SYM.cfg.noClamp) {} else if (dn > icon0.y1 + r.h * 0.6) dn = -1;   // линия дальше середины до соседней строки — это уже чужая ячейка (полоса «Подсветка», значок следующей строки)
         if (up > 0 && dn > up) { r.icon.y0 = up + 1; r.icon.y1 = dn - 1;
           if (r.qty == null && lg.qh) { const q = st.items.find(i => /^\d{1,4}$/.test(i.s) && Math.abs(i.x + i.w / 2 - (lg.qh.x + lg.qh.w / 2)) < lg.qh.w + i.h * 2 && i.y > up && i.y < dn); if (q) r.qty = +q.s; } } }
       const b1 = SYM.cropIcon(st.ink, r.icon), b0 = SYM.cropIcon(st.ink, icon0);
@@ -178,7 +183,7 @@
       let m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
       // колонка «Марка» левее значка (таблица «Марка | Обозначение | Изображение | Описание»): марка вида «Р-1», «В-3» — с цифрой
       if (!m) { const m2 = markIn({ x0: r.x - st.cv.width * 0.2, x1: r.x - 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) }); if (m2 && /^[A-Za-zА-ЯЁа-яё]{1,3}\s*[-.]\s*\d{1,2}[а-яa-z]?$/.test(m2.s.trim()) && !/^[РP]\s*-\s*0\d$/i.test(m2.s.trim())) m = m2; }   // «Р-0N» — подпись рамки, не марка   // буквы + номер («Р-1», «В.3»), не номер строки «1.»
-      if (st.mode === 'eui' && !m) squareTrim(bb);   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
+      if (st.mode === 'eui' && !m) { if (!SYM.cfg.noStub) stubTrim(bb); squareTrim(bb); }   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
       const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
       // лист ЭУИ: LED-лента в легенде — это линия, а не значок: не искать (галочку можно включить)
       if (st.mode === 'eui' && !m && /(^|[^а-яё])лент[аыу]?(?![а-яё])/i.test(r.label) && !/розет|выключ|переключ|рамк/i.test(r.label)) { smp.on = false; smp.why = 'не ЭУИ — не ищется (включите, если нужно)'; }
@@ -191,6 +196,10 @@
     // марки позиций вида «Р-1», «Р-3» (розетки) — не подписи рамок «Р-0N»
     if (st.samples.some(q => q.mark && /^[РP]\s*-\s*\d$/.test(q.mark))) st.frameLbl = [];
     if (st.dwg) dwgSamples();
+    // «чёткость: авто» — значки в легенде мелкие (меньше ~18 px при 3 px/pt): открыть лист заново вдвое крупнее, если по памяти помещается
+    if (!st.dwg && !shv && SC === 3 && st.samples.length >= 3) { const sz = st.samples.map(q => Math.max(q.w, q.h)).sort((a, b) => a - b), med = sz[sz.length >> 1];
+      if (med < 18 && st.cv.width * st.cv.height * 4 <= 60e6) { SC = 6; st._sharpAgain = true; return $('#dOpen').onclick(); } }
+    st.sc = SC;
     // область поиска: план без правой панели и без примечаний внизу
     const notes = st.items.find(i => /^Примечани/i.test(i.s) && (!st.panelX || i.x < st.panelX * 0.6) && i.y > st.cv.height * 0.55);
     // таблица обозначений справа сверху — исключить полосу справа целиком; таблица ниже середины — исключить только её прямоугольник до низа листа
@@ -204,6 +213,12 @@
     const notesRight = notes && notes.x > st.cv.width * 0.45;
     if (notesRight) st.exclude.push({ x0: notes.x - notes.h, y0: notes.y - notes.h, x1: st.cv.width, y1: st.cv.height });
     st.region = { x0: 0, y0: 0, x1: st.cv.width, y1: notes && !notesRight ? notes.y - notes.h * 1.5 : st.cv.height };
+    // легенда в левой колонке листа (штамп слева: логотип, обозначения, примечания) — план правее неё: колонку не искать
+    if (lg.rows.length >= 3 && Math.max(...lg.rows.map(r => r.icon.x1)) < st.cv.width * 0.2) { const y0 = Math.min(...lg.rows.map(r => r.y)), y1 = Math.max(...lg.rows.map(r => r.y));
+      const right = Math.max(...st.items.filter(i => i.y >= y0 - 2 && i.y <= y1 + 2 && i.x < st.cv.width * 0.3).map(i => i.x + i.w)), g = st.ink.g, W = st.ink.w, H = st.ink.h;
+      // граница колонки — длинная вертикальная линия правее подписей легенды
+      let bx = 0; for (let x = Math.round(right) + 2; x < Math.min(W, right + st.cv.width * 0.08); x++) { let n = 0; for (let y = 0; y < H; y += 2) n += g[y * W + x] > 0.4; if (n > H / 2 * 0.6) { bx = x; break; } }
+      if (bx) st.exclude.push({ x0: 0, y0: 0, x1: bx + 2, y1: st.cv.height }); }
     $('#dWork').hidden = false; fit(); drawSamples(); draw();
     await autoRooms();
     if (st.dwg) { drawGroups(); results(); const v = st.samples.filter(s => s.vec), n = st.dets.filter(d => d.vec).length;
@@ -242,6 +257,23 @@
       // составная позиция («розетка двойная, интернет, HDMI»): несколько изделий в одной рамке, постов = изделий
       s.comp = window.VOLTUM && VOLTUM.expand ? VOLTUM.expand(s.label) : null; s.compVid = s.vid; s.posts = s.comp ? s.comp.reduce((a, c) => a + c.k, 0) : 1; }
     else { s.kind = 'light'; s.vid = ''; if (!keepA || !s.a) { const r = window.KPM ? KPM.suggest(s.label) : { a: '', why: '' }; s.a = r.a; s.why = r.why; s.alts = r.alts; } }
+  }
+  /** Значок ЭУИ в легенде с «хвостиком» провода слева (⊢— перед значком): на плане хвост — линия провода или его нет; образец — без хвоста. */
+  function stubTrim(bb) {
+    const g = st.ink.g, W = st.ink.w, c = []; for (let x = bb.x; x < bb.x + bb.w; x++) { let n = 0; for (let y = bb.y; y < bb.y + bb.h; y++) n += g[y * W + x] > 0.3; c.push(n); }
+    const mx = Math.max(...c); if (mx < 6) return;
+    // хвост — участок тонкой горизонтальной линии (1–2 px в колонке) в левой части; режем по его концу
+    let best = null; for (let i = 0; i < c.length; ) { if (c[i] >= 1 && c[i] <= 2) { let j = i; while (j < c.length && c[j] >= 1 && c[j] <= 2) j++; if (!best || j - i > best[1] - best[0]) best = [i, j]; i = j; } else i++; }
+    if (!best || best[1] - best[0] < Math.max(4, bb.w * 0.12) || best[1] > bb.w * 0.6 || c.slice(best[1]).filter(v => v >= mx * 0.45).length < 2) return;
+    const i0 = best[1];
+    // только значок «в квадрате» (розетка): за хвостом — квадрат с обеими вертикальными сторонами; у выключателей (кружок + клавиши) хвост не режем
+    { const rest = c.slice(i0), side = v => v >= bb.h * 0.55, L = rest.findIndex(side), R = rest.length - 1 - [...rest].reverse().findIndex(side);
+      if (L < 0 || L > 3 || R - L < 6 || R - L < (rest.length - L) * 0.75) return;
+      const w2 = R - L + 1, hs = Math.min(rest[L], rest[R]); if (Math.max(w2, hs) > 1.4 * Math.min(w2, hs)) return; }
+    const cut = Math.max(0, i0 - 1); bb.x += cut; bb.w -= cut;
+    // по вертикали — заново по тому, что осталось
+    let y0 = bb.y + bb.h, y1 = bb.y; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) if (g[y * W + x] > 0.3) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (y1 > y0) { bb.y = y0 - 1; bb.h = y1 - y0 + 3; }
   }
   /** Значок в квадратной рамке с пометкой сверху (клавиша, дуга розетки): оставить квадрат — верхний край квадрата = первая сверху длинная горизонталь. */
   function squareTrim(bb) {
@@ -471,7 +503,7 @@
         if (bf.handled.length) { const h = new Set(bf.handled.map(k => eA[k])); modF = bf.found.map(d => Object.assign(d, { ti: eA[d.ti].i, grp: 'badge' })); act = act.filter(o => !h.has(o)); } } }
     if (!act.length) { const found0 = dropLearned(dropText(modF)); if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
-    const k = byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1;
+    const k = SYM.cfg.forceK || (byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1);
     if (SYM.cfg.rescale !== false && Math.abs(k - 1) > 0.08 && k > 0.3 && k < 3) {
       prog('Уточняю образцы…');
       const cv2 = await renderPage(SC * k), ink2 = SYM.ink(cv2), rgb2 = SYM.rgbOf(cv2);
@@ -481,16 +513,20 @@
     if (!append) st.symSize = [byC.size, byC.tplSize, st._tpl ? st._tpl.k : 1];
     let found = byC.found.map(d => Object.assign(d, { ti: act[d.ti].i })).concat(modF);
     const rest = byC.noColor.map(k => act[k]);
+    // образец «с заливкой», а по заливке на плане почти ничего не нашлось (на плане заливка — крошечные кусочки внутри значка): искать и по цвету рисунка
+    if (st.mode === 'eui' && !SYM.cfg.noWeakRest) act.forEach((o, k) => { if (byC.noColor.includes(k)) return; const n = byC.found.filter(d => d.ti === o.i).length; if (n < 3) { found = found.filter(d => d.ti !== o.i); rest.push(o); } });
     // цветные значки без контура — по цветовой маске (4 поворота); чёрно-белые — по рисунку
     const byCol = new Map(), bw = [];
     rest.forEach(o => { const gc = SYM.glyphColor(st.rgb, st.cv.width, o.s.bb); if (!gc) { bw.push(o); return; } o.gbb = gc.bb; const c = gc.c, key = c.map(v => v >> 5).join(','); if (!byCol.has(key)) byCol.set(key, { c, list: [] }); byCol.get(key).list.push(o); });
     const addF = (f2, list) => f2.forEach(d => { d.ti = list[d.ti].i; d.grp = 'm' + d.ti + '#' + (d.r || 0); if (!found.some(o => near(o, d))) found.push(d); });
     // масштаб значков плана для каждого цвета: толщина цветных пятен на плане против толщины пятна в образце (в таблице значки часто крупнее)
+    // цветные размерные числа («150», «900») — компактные пятна размером меньше значка: в оценку масштаба не брать
+    const inText = b => { const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; return st.items.some(t => cx >= t.x - 1 && cx <= t.x + t.w + 1 && cy >= t.y - t.h - 1 && cy <= t.y + 2); };
     const groups = [...byCol.values()].map(({ c, list }) => {
       const mi = SYM.colorInk(st.rgb, st.cv.width, st.cv.height, c), tpl = list.map(o => { const m = SYM.colorInk(st.rgb, st.cv.width, st.cv.height, c, o.gbb || o.s.bb); return SYM.trimFrame(m) || m; });
       const ts = tpl.map(m => { const b = SYM.blobSides(m); return b.length ? b.sort((p, q) => q.a - p.a)[0].s : 0; }).filter(Boolean), t0 = ts.length ? ts.sort((p, q) => p - q)[ts.length >> 1] : 0;
-      const ps = t0 ? SYM.blobSides(mi, st.region, st.exclude).map(b => b.s).filter(v => v >= 5 && v <= t0 * 1.6) : []; let kk = null;
-      if (ps.length >= 3) { const hist = {}; ps.forEach(v => { hist[v] = (hist[v] || 0) + 1; }); let mode = 0, best = 0; for (const k in hist) { const cc = hist[k] + (hist[+k - 1] || 0) * 0.5 + (hist[+k + 1] || 0) * 0.5; if (cc > best) { best = cc; mode = +k; } } kk = mode / t0; }
+      const ps = t0 ? SYM.blobSides(mi, st.region, st.exclude).filter(b => SYM.cfg.oldKk || (!(b.l > b.s * 2.5) && !inText(b))).map(b => b.s).filter(v => v >= 5 && v <= t0 * 1.6) : [];   /* вытянутые пятна (цветные стены, линии) — не значки */ let kk = null;
+      if (ps.length >= 3) { const hist = {}; ps.forEach(v => { hist[v] = (hist[v] || 0) + 1; }); let mode = 0, best = 0; for (const k in hist) { let cc = 0; if (SYM.cfg.oldKk) cc = hist[k] + (hist[+k - 1] || 0) * 0.5 + (hist[+k + 1] || 0) * 0.5; else for (const j in hist) if (Math.abs(j - k) <= Math.max(1, k * 0.12)) cc += hist[j]; if (cc > best || (cc === best && +k > mode)) { best = cc; mode = +k; } } kk = mode / t0; }   /* окно ±12 %: размытый пик значков против острого пика мелких кусочков */
       return { c, list, mi, tpl, kk, n: ps.length }; });
     const ks = groups.map(g => g.kk).filter(v => v != null).sort((a, b) => a - b), kMed = ks.length ? ks[ks.length >> 1] : null;
     st._scaleDbg = groups.map(g => [g.c.join(','), g.kk && +g.kk.toFixed(2), g.n]);
@@ -508,7 +544,9 @@
       { const tl = tpl.map(m => { const b = SYM.blobSides(m); return b.length ? b.sort((p, q) => q.a - p.a)[0].l : 0; }), k = kk || 1;
         const cores = SYM.blobSides(mi, st.region, st.exclude), own = new Map();
         f2.forEach(d => { let bi = -1, bo = 0; cores.forEach((c, ci) => { const ox = Math.min(d.x + d.w, c.x1) - Math.max(d.x, c.x0), oy = Math.min(d.y + d.h, c.y1) - Math.max(d.y, c.y0); if (ox > 0 && oy > 0 && ox * oy > bo) { bo = ox * oy; bi = ci; } }); if (bi >= 0) { if (!own.has(bi)) own.set(bi, []); own.get(bi).push(d); } });
-        const drop = new Set(); own.forEach((ds, ci) => { const L = tl[ds[0].ti] * k, n = L > 4 ? Math.max(1, Math.round(cores[ci].l / L)) : ds.length; if (ds.length > n) ds.sort((a, b) => b.c - a.c).slice(n).forEach(d => drop.add(d)); });
+        const drop = new Set(); own.forEach((ds, ci) => { const L = tl[ds[0].ti] * k, n = L > 4 ? Math.max(1, Math.round(cores[ci].l / L)) : ds.length;
+          if (L > 4 && cores[ci].l > L * 5 && SYM.cfg.wallDrop !== false) { ds.forEach(d => drop.add(d)); return; }   // пятно в 5+ раз длиннее значка — цветная стена / перегородка, а не значки
+          if (ds.length > n) ds.sort((a, b) => b.c - a.c).slice(n).forEach(d => drop.add(d)); });
         f2 = f2.filter(d => !drop.has(d)); }
       addF(f2, list);
     }
@@ -516,6 +554,12 @@
     // один значок — одна отметка: перекрывающиеся оставить лучший (соседние значки вплотную — разные)
     found.sort((a, b) => (b.c || 0) - (a.c || 0)); { const keep = []; for (const d of found) if (!keep.some(o => near(o, d))) keep.push(d); found = keep; }
     const allS = st.samples.flatMap(s => [s.bb, ...(s.extra || []).map(e => e.bb)]);
+    // ЭУИ цветными КВАДРАТНЫМИ значками (розетки в квадрате) из тонких линий (сглаживание «рвёт» цветную маску): позиция почти не нашлась — маска по оттенку с мягким порогом, 4 поворота, масштаб плана
+    if (st.mode === 'eui' && !append && !SYM.cfg.noChroma) { const eAll = act.filter(o => o.s.kind === 'eui' && !o.ex && Math.max(o.s.bb.w, o.s.bb.h) < 1.35 * Math.min(o.s.bb.w, o.s.bb.h) && !/подсветк|лент|вывод\s|провод/i.test(o.s.label)), weak = eAll.filter(o => SYM.cfg.chromaAll !== false || found.filter(d => d.ti === o.i).length < 6);   /* все квадратные цветные: добавляется только то, чего ещё нет */
+      if (weak.length) { prog('Доискиваю цветные значки…'); try { const add = (await chromaFind(eAll, weak)).filter(d => !found.some(o => near(o, d)));
+        // принимаем по позиции, только если обычный поиск явно провалился: новых много (≥10) и не меньше, чем уже найдено (иначе это шум на хорошем листе)
+        const nNew = {}, nOld = {}; add.forEach(d => { nNew[d.ti] = (nNew[d.ti] || 0) + 1; }); found.forEach(d => { nOld[d.ti] = (nOld[d.ti] || 0) + 1; });
+        add.filter(d => nNew[d.ti] >= Math.max(10, nOld[d.ti] || 0)).forEach(d => { if (!found.some(o => near(o, d))) found.push(d); }); } catch (e) { console.warn(e); } } }
     found = found.filter(d => !(st.exclude || []).some(e => d.x + d.w / 2 > e.x0 && d.x + d.w / 2 < e.x1 && d.y + d.h / 2 > e.y0 && d.y + d.h / 2 < e.y1)).filter(d => !st.samples.some(s => d.x < s.bb.x + s.bb.w && d.x + d.w > s.bb.x && d.y < s.bb.y + s.bb.h && d.y + d.h > s.bb.y));
     found = dropLearned(dropText(found));
     if (!append) { st.dets = st.dets.filter(d => (d.vec && st.samples[d.ti] && st.samples[d.ti].vec) || d.mark).concat(found.filter(d => !st.samples[d.ti] || !st.samples[d.ti].vec)); st.rejected = []; }
@@ -524,6 +568,33 @@
       if (found.length > Math.max(150, st.dets.length * 1.5)) throw new Error(`по новому образцу нашлось ${found.length} совпадений — он похож на линии плана, а не на значок. Уберите этот образец (✕ у миниатюры) и обведите значок плотнее, без соседних линий`);
       found.forEach(d => { d.added = true; }); st.dets.push(...found); }
     assignRooms(); return found.length;
+  }
+  /** Поиск по маске оттенка: пиксель «того же цвета», если оттенок близок и есть хоть какая-то насыщенность (сглаженные тонкие линии бледнее). */
+  async function chromaFind(eAll, weak) {
+    const W = st.cv.width, H = st.cv.height, rgb = st.rgb, hue = c => Math.atan2(Math.sqrt(3) * (c[1] - c[2]), 2 * c[0] - c[1] - c[2]), dh = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 2 * Math.PI - d); };
+    const items = eAll.map(o => { const gc = SYM.glyphColor(rgb, W, o.s.bb); return gc ? { o, gc, h: hue(gc.c) } : null; }).filter(Boolean);
+    const hs = []; items.forEach(it => { let g = hs.find(q => dh(q.h, it.h) < 0.35); if (!g) hs.push(g = { h: it.h, c: it.gc.c, list: [] }); g.list.push(it); });
+    const out = [], wset = new Set(weak.map(o => o.i)); st._chromaDbg = []; st._chromaK = [];
+    for (const g of hs) { if (!g.list.some(it => wset.has(it.o.i))) continue;
+      const mask = (x0, y0, w, h) => { const m = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = ((y + y0) * W + x + x0) * 4, r = rgb[k], gg = rgb[k + 1], b = rgb[k + 2], s2 = Math.max(r, gg, b) - Math.min(r, gg, b); m[y * w + x] = s2 >= 15 && dh(hue([r, gg, b]), g.h) < 0.5 ? 1 : 0; } return { g: m, w, h }; };
+      const mi = mask(0, 0, W, H), rot = m => { const o = new Float32Array(m.w * m.h); for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) o[x * m.h + (m.h - 1 - y)] = m.g[y * m.w + x]; return { g: o, w: m.h, h: m.w }; };
+      const tpl = [], who = []; g.list.forEach(it => { const b = it.o.gbb || it.gc.bb; let t = mask(b.x, b.y, b.w, b.h); for (let r = 0; r < 4; r++) { tpl.push(t); who.push(it.o.i); t = rot(t); } });
+      // масштаб значков плана — перебором: при каком масштабе слабые образцы находятся чаще всего (уверенно)
+      const keep = SYM.scales, wt = [], ww = []; tpl.forEach((t, i) => { wt.push(t); ww.push(i); });   /* все образцы цвета: рисунок образца может не совпадать, а квадрат значка — совпадает */
+      let k = 1, kb = -1; try { for (let sc = 0.55; sc <= 1.21; sc += 0.05) { SYM.scales = [sc]; const f0 = await SYM.find(mi, wt, 0.55, st.region, () => {}); const n = f0.filter(d => d.c >= 0.58).length; if (n > kb) { kb = n; k = sc; } prog(`Доискиваю цветные значки: масштаб ${sc.toFixed(2)}…`); } } finally { SYM.scales = keep; }
+      SYM.scales = [k * 0.95, k, k * 1.05]; (st._chromaK = st._chromaK || []).push([+k.toFixed(2), kb, g.list.map(it => it.o.i).join(",")]);
+      let f; try { f = await SYM.find(mi, tpl, 0.55, st.region, p => prog(`Доискиваю цветные значки… ${Math.round(p * 100)}%`)); } finally { SYM.scales = keep; }
+      // вид — по плотности маски в середине и в целом (кольцо розетки — пусто в центре; залитый квадрат, заглушка — плотно), ближайший образец этого цвета
+      const feat = (m, x0, y0, w, h) => { let a = 0, n = 0, ca = 0, cn = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= m.w || Y >= m.h) continue; const v = m.g[Y * m.w + X]; a += v; n++; if (x > w * 0.25 && x < w * 0.75 && y > h * 0.25 && y < h * 0.75) { ca += v; cn++; } } return [n ? a / n : 0, cn ? ca / cn : 0]; };
+      const tf = []; for (let i = 0; i < tpl.length; i += 4) tf.push({ i: who[i], f: feat(tpl[i], 0, 0, tpl[i].w, tpl[i].h) });
+      f.forEach(d => { const q = feat(mi, d.x, d.y, d.w, d.h), full = q[1] >= 0.93, own = tf.find(t => t.i === who[d.ti]); let bi = who[d.ti];
+        // середина залита целиком — залитый квадрат / заглушка, иначе — «пустой» значок (кольцо розетки); внутри своего класса — свой образец или ближайший по плотности
+        if (own && (own.f[1] >= 0.9) !== full) { let bv = 1e9; tf.filter(t => (t.f[1] >= 0.9) === full).forEach(t => { const v = Math.abs(t.f[0] - q[0]); if (v < bv) { bv = v; bi = t.i; } }); } d.ti = bi; d._t = true; d._f = q.map(v => +v.toFixed(2)); });
+      (st._chromaDbg = st._chromaDbg || []).push({ tf: tf.map(t => [t.i, t.f.map(v => +v.toFixed(2))]), d: f.slice(0, 60).map(d => [d.ti, d._f, d.w, Math.round(d.x), Math.round(d.y)]) });
+      const byS = {}; f.forEach(d => { byS[d.ti] = (byS[d.ti] || 0) + 1; });
+      const onText = d => { const cx = d.x + d.w / 2, cy = d.y + d.h / 2; return st.items.some(t => !/^\s*$/.test(t.s) && cx >= t.x - 1 && cx <= t.x + t.w + 1 && cy >= t.y - t.h && cy <= t.y + 1); };   // цветные размеры («300», «305») — не значки
+      f.filter(d => wset.has(d.ti) && byS[d.ti] <= 250 && !onText(d)).forEach(d => { d.grp = 'chroma'; d.r = 0; out.push(d); }); }
+    st._chroma = out.length; return out;
   }
   /** Найти по маркам (текст) — точно и мгновенно. */
   function runMarks(idx) {
@@ -890,7 +961,10 @@
       ex.forEach(d => { const r = roomName(d.room); exRooms.add(r); const parts = d.comp ? d.comp.map(p => ({ id: p.id, k: p.k, t: d.label + ' → ' + ((VOLTUM.catalog.items.find(x => x.id === p.id) || {}).n || p.id) })) : [{ id: d.vid, k: 1, t: d.label }];
         parts.forEach(p => { const was = list.find(x => x.room === r && x.id === p.id && x.type === p.t + ' (лист ' + st.withSheet + ')'); if (was) was.qty += p.k; else list.push({ room: r, type: p.t + ' (лист ' + st.withSheet + ')', qty: p.k, id: p.id }); }); });
       const frames = {}; for (const r of new Set([...rooms, ...exRooms])) frames[r] = st.frameMan[r] || fr[r] || null;
-      commitLearn('eui'); VOLTUM.setRows(list, frames); showTab('eui'); MTUI.toast && MTUI.toast('Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
+      // этаж листа: «1 этаж. Кухня»; одинаковые названия на разных этажах — разные строки, этажи складываются в один КП
+      const fv = +$('#dFloor').value, pf = fv > 0 ? fv + ' этаж. ' : fv === -1 ? 'Подвал. ' : fv === -2 ? 'Мансарда. ' : '';
+      if (pf) { list.forEach(x => { x.room = pf + x.room; }); Object.keys(frames).forEach(k => { frames[pf + k] = frames[k]; delete frames[k]; }); }
+      commitLearn('eui'); VOLTUM.setRows(list, frames, { floor: pf }); showTab('eui'); MTUI.toast && MTUI.toast(pf ? `Передано в «ЭУИ Voltum» как «${pf.trim()}»: строки других этажей сохранены — выберите серию и цвет и нажмите «Подобрать»` : 'Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
     };
     const toP = add => {
       const rr = [], rws = [];

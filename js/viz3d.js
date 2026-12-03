@@ -300,16 +300,29 @@ export function render(el, scene) {
     if (v === 'top') { cam.position.set(0, H + D * 1.4, 0.001); ctl.target.set(0, 0, 0); }
     if (v === 'persp') { cam.position.set(W * 0.7, H + D * 1.1, L * 1.2); ctl.target.set(0, H * 0.35, 0); }
     if (v === 'in') { cam.position.set(-W / 2 + 0.4, 1.6, L / 2 - 0.4); ctl.target.set(W / 4, 1.0, -L / 4); }
-    if (v === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen && wrap.requestFullscreen(); }
+    if (v === 'full') toggleFull();
     if (v === 'png') { renderer.render(s, cam); const fn = (scene.title || 'визуализация') + '.png';
       renderer.domElement.toBlob(async blob => { if (window.MTUI && await window.MTUI.saveFile(fn, blob)) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); }, 'image/png'); }
   });
 
+  // на весь экран: Fullscreen API; где он запрещён (встроенная страница, артефакт) — окно поверх страницы (Esc / ✕ — свернуть)
+  const fx = document.createElement('button'); fx.textContent = '✕ свернуть'; fx.hidden = true; fx.style.cssText = 'position:absolute;right:10px;top:10px;z-index:3;font:13px system-ui;padding:5px 10px;border:0;border-radius:6px;background:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+  wrap.appendChild(fx);
+  const cssFull = on => { wrap.classList.toggle('mt3d-full', on); fx.hidden = !on; wrap.style.position = on ? 'fixed' : 'relative'; wrap.style.inset = on ? '0' : ''; wrap.style.zIndex = on ? '9990' : ''; wrap.style.aspectRatio = on ? 'auto' : '4/3'; wrap.style.borderRadius = on ? '0' : '8px'; wrap.style.width = on ? '100vw' : '100%'; wrap.style.height = on ? '100vh' : ''; };
+  const isFull = () => document.fullscreenElement === wrap || wrap.classList.contains('mt3d-full');
+  function toggleFull() {
+    if (document.fullscreenElement === wrap) { document.exitFullscreen().catch(() => {}); return; }
+    if (wrap.classList.contains('mt3d-full')) { cssFull(false); return; }
+    try { if (document.fullscreenEnabled && wrap.requestFullscreen) { wrap.requestFullscreen().catch(() => cssFull(true)); return; } } catch (e) { }
+    cssFull(true);
+  }
+  fx.onclick = () => cssFull(false);
+  const onKey = e => { if (e.key === 'Escape' && wrap.classList.contains('mt3d-full')) cssFull(false); }; addEventListener('keydown', onKey);
   let alive = true;
   const size = () => { const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   const ro = new ResizeObserver(size); ro.observe(wrap); size();
   (function loop() { if (!alive) return; ctl.update(); renderer.render(s, cam); requestAnimationFrame(loop); })();
-  return { camera: cam, controls: ctl, lights: lightCount, luminaires: lums.length, dispose() { alive = false; ro.disconnect(); renderer.dispose(); } };
+  return { camera: cam, controls: ctl, lights: lightCount, luminaires: lums.length, full: toggleFull, get isFull() { return isFull(); }, dispose() { alive = false; ro.disconnect(); removeEventListener('keydown', onKey); if (wrap.classList.contains('mt3d-full')) cssFull(false); renderer.dispose(); } };
 }
 
 /** Сцена из результата светорасчёта (MTUI.roomCalc). */

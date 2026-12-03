@@ -141,7 +141,15 @@
     $('#vTab').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { rows.splice(+b.dataset.del, 1); drawRows(); });
     $('#vTab').querySelectorAll('[data-split]').forEach(b => b.onclick = () => { const r = rows[+b.dataset.split], h2 = Math.floor(r.qty / 2); if (r.qty < 2) return; r.qty -= h2; rows.splice(+b.dataset.split + 1, 0, Object.assign({}, r, { qty: h2, room: 'Помещение' })); drawRows(); });
   }
-  function setRows(list, frames) { rows = list.map(r => { const m = mapType(r.type); return { room: r.room, type: r.type, qty: r.qty, id: r.id !== undefined && r.id !== null && r.id !== '' ? r.id : (m.id || ''), why: r.id ? '' : (m.why || '') }; }); framesBy = frames || {}; drawRows(); drawFrames(); }
+  /** Строки из чертежа. opt.floor — префикс этажа («1 этаж. »): строки этого этажа заменяются, строки других этажей остаются (этажи — в один КП). */
+  function setRows(list, frames, opt) {
+    const nw = list.map(r => { const m = mapType(r.type); return { room: r.room, type: r.type, qty: r.qty, id: r.id !== undefined && r.id !== null && r.id !== '' ? r.id : (m.id || ''), why: r.id ? '' : (m.why || '') }; });
+    const pf = opt && opt.floor;
+    if (pf) { const FL = /^(\d+ этаж|подвал|мансарда)\. /i; rows = rows.filter(r => FL.test(String(r.room)) && !String(r.room).startsWith(pf)).concat(nw);
+      const fo = r => { const m = /^(\d+) этаж/.exec(r.room); return m ? +m[1] : /^подвал/i.test(r.room) ? 0 : 99; }; rows = rows.map((r, i) => [r, i]).sort((a, b) => fo(a[0]) - fo(b[0]) || a[1] - b[1]).map(a => a[0]);
+      const fb = {}; Object.keys(framesBy).forEach(k => { if (FL.test(k) && !k.startsWith(pf)) fb[k] = framesBy[k]; }); framesBy = Object.assign(fb, frames || {}); }
+    else { rows = nw; framesBy = frames || {}; }
+    drawRows(); drawFrames(); }
   function drawFrames() {
     const rs = Object.keys(framesBy).filter(r => framesBy[r]);
     if (!rs.length) { $('#vFrames').innerHTML = ''; return; }

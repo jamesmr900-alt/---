@@ -48,7 +48,7 @@
         </div>
         <div class="card" id="pProps" style="margin-bottom:8px"><span class="mute">Выберите объект на плане.</span></div>
         <div class="card"><b>Результат</b>
-          <div class="row" style="margin-top:6px"><button class="b sm" id="p3d">3D-вид</button><label class="b ghost sm" style="cursor:pointer" title="Файлы .glb / .obj; имя файла — артикул (TR243-4-12WTW-DSZ-B), начало артикула (TR243) или серия (Focus Led). Модели хранятся в этом браузере.">3D-модели…<input type="file" id="pMdl" accept=".glb,.gltf,.obj" multiple hidden></label><button class="b ghost sm" id="pPng">PNG</button><button class="b ghost sm" id="pPdf">Монтажная схема PDF</button></div>
+          <div class="row" style="margin-top:6px"><button class="b sm" id="p3d">3D-вид</button><button class="b ghost sm" id="p3dFull" title="3D-вид на весь экран (Esc — свернуть)">⛶ 3D на весь экран</button><label class="b ghost sm" style="cursor:pointer" title="Файлы .glb / .obj; имя файла — артикул (TR243-4-12WTW-DSZ-B), начало артикула (TR243) или серия (Focus Led). Модели хранятся в этом браузере.">3D-модели…<input type="file" id="pMdl" accept=".glb,.gltf,.obj" multiple hidden></label><button class="b ghost sm" id="pPng">PNG</button><button class="b ghost sm" id="pPdf">Монтажная схема PDF</button></div>
           <div class="row" style="margin-top:6px"><button class="b ghost sm" id="pToKp">Светильники плана → в КП</button><button class="b ghost sm" id="pClear">очистить план</button></div>
           <div id="pSum" class="mute" style="margin-top:6px"></div></div>
       </div>
@@ -266,6 +266,7 @@
   }
   async function open3d(scroll) { if (!window.MT3D) { setHint('3D загружается…'); return; } const b = $('#p3dBox'); b.hidden = false; const sc = scene3d(); try { await MT3D.prepare(sc); } catch (e) { } if (v3) v3.dispose(); v3 = MT3D.render(b, sc); if (scroll) b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   $('#p3d').onclick = () => open3d(true);
+  $('#p3dFull').onclick = async () => { if (!v3 || $('#p3dBox').hidden) await open3d(false); if (v3 && v3.full) v3.full(); };
   $('#pMdl').onchange = async e => { if (!window.MT3D) return; const done = await MT3D.addModels([...e.target.files]); e.target.value = '';
     setHint(done.length ? `Загружено моделей: ${done.length} (${done.join(', ')}). Они применяются к артикулам, начинающимся так же, или к серии.` : 'Не удалось прочитать модели: нужны .glb, .gltf (со встроенными данными) или .obj.'); if (!$('#p3dBox').hidden) open3d(false); };
 
