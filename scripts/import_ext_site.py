@@ -47,6 +47,9 @@ def kind(n, c):
     if site == 'arlight.ru': return kind_arlight(n, c)
     if site == 'loftdesigne.ru': return {'podvesnoi-svet': 'подвесной', 'bra': 'настенный', 'torsery': 'напольный', 'nastolnyi-svet': 'настольный'}.get(c)
     n = n.lower()
+    if site == 'lampsshop.ru':
+        c = {'liustry': 'ljustry', 'bra': 'bra-nastennye-svetilniki', 'nastolnye-lampy': 'lampy', 'torsery': 'torshery'}.get(c, c)
+        if re.search(r'встраиваем|трековый|шинопровод|уличн|ландшафт|грунтов|прожектор|лента|профиль|блок питания', n): return None
     if site == 'crystallux.ru' and re.search(r'база|абажур|комплектующ|аксессуар|лампа\b', n): return None
     if re.search(r'уличн|ландшафт|грунтов|прожектор', n): return None
     if re.search(r'трехфазн|трековый|шинопровод', n): return 'трековый'
@@ -60,12 +63,16 @@ def kind(n, c):
 try: pool = json.load(open('data/ext-pool.json', encoding='utf-8'))
 except FileNotFoundError: pool = []
 imgs = {r['img'] for r in pool}
+MAY = {x['a'] for x in json.load(open('data/catalog.json', encoding='utf-8'))}
 thumbs = {}  # превью 224 px из браузера → для подбора аналогов по фото (scripts/seed_ext_visual.py)
 have = {r['url'] for r in pool} | {r['url'] for r in json.load(open('data/ext-refs.json', encoding='utf-8'))}
 add = 0
 for slug, x in src['items'].items():
     k = kind(x.get('n', ''), x.get('c'))
     url = URL.format(slug)
+    if site == 'lampsshop.ru':  # Maytoni/Freya в магазине — не образцы; картинки — через их оптимизатор (сервер :8443 не всегда отвечает)
+        if x.get('g') in MAY or re.search(r'maytoni|freya', x.get('n', ''), re.I): continue
+        x = {**x, 'i': 'https://lampsshop.ru/_next/image?url=' + quote(x['i'], safe='') + '&w=384&q=75'} if x.get('i') else x
     im = IMG + (quote(x['i'], safe='/:%') if site == 'crystallux.ru' else x.get('i', ''))
     if not k or not x.get('i') or url in have or im in imgs: continue
     have.add(url); imgs.add(im)  # одна позиция на фото (варианты ЦТ/цвета с одной картинкой — один образец)
