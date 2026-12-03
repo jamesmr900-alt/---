@@ -163,7 +163,10 @@
         if (up > 0 && dn > up) { r.icon.y0 = up + 1; r.icon.y1 = dn - 1;
           if (r.qty == null && lg.qh) { const q = st.items.find(i => /^\d{1,4}$/.test(i.s) && Math.abs(i.x + i.w / 2 - (lg.qh.x + lg.qh.w / 2)) < lg.qh.w + i.h * 2 && i.y > up && i.y < dn); if (q) r.qty = +q.s; } } }
       const b1 = SYM.cropIcon(st.ink, r.icon), b0 = SYM.cropIcon(st.ink, icon0);
-      const bb = b1 && b0 ? (b0.w * b0.h <= b1.w * b1.h ? b0 : b1) : b1 || b0; if (!bb) continue;   // из двух вариантов ячейки — более точный (меньший)
+      let bb = b1 && b0 ? (b0.w * b0.h <= b1.w * b1.h ? b0 : b1) : b1 || b0; if (!bb) continue;
+      // значок упёрся в левый край окна — колонка значков шире обычного (таблица без шапки): расширить окно влево
+      if (bb.x <= Math.max(r.icon.x0, icon0.x0) + 2) { const wi = Object.assign({}, r.icon, { x0: r.icon.x0 - r.h * 2 }), bw = SYM.cropIcon(st.ink, wi); if (bw && bw.w > bb.w) bb = bw; }   // из двух вариантов ячейки — более точный (меньший)
+      if (r.cable && Math.abs(bb.w - bb.h) > 0.15 * Math.max(bb.w, bb.h)) continue;   // кабель-канал линией (не модулем в рамке) — не значок
       if (r.label.length > 90 || /^\d+\.\s/.test(r.label) || /^(примечани|конфигурац|рассматривать)/i.test(r.label)) continue;   // примечания под таблицей — не позиции
       const m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
       if (st.mode === 'eui' && !m) squareTrim(bb);   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
@@ -259,7 +262,8 @@
   /** Найденное, которое на деле — текст (буквы примечаний, подписи «ИНТ», «h=…», номер помещения): убрать. Образцы, в которых сам значок с текстом (TV, ТП), не трогаем. */
   function dropText(list) {
     if (st.dwg || !(st.items && st.items.length)) return list;
-    const keep = list.filter(d => { const s = st.samples[d.ti]; if (!s || s.mark || d.mark || d.manual) return true; if (s._tf == null) s._tf = textFrac(s.bb); return s._tf >= 0.12 || textFrac(d) < 0.3; });
+    const keep = list.filter(d => { const s = st.samples[d.ti]; if (!s || s.mark || d.mark || d.manual || (d.mod && d.c >= 0.8)) return true;   // модуль в рамке, уверенно узнанный, — не текст, даже если под ним бледная надпись помещения
+      if (s._tf == null) s._tf = textFrac(s.bb); return s._tf >= 0.12 || textFrac(d) < 0.3; });
     st.textDropped = (st.textDropped || 0) + list.length - keep.length; return keep;
   }
   /* ---------- обучение на правках: «✕ значок» = не значок, «＋ значок» / «⊕ ещё образец» = значок ----------
@@ -607,7 +611,7 @@
   const FCOL = { 1: '#7f8c8d', 2: '#16a085', 3: '#2980b9', 4: '#e67e22', 5: '#8e44ad' };
   /** Рамки ЭУИ на плане: цвет — по числу постов, ручные — сплошной линией потолще. */
   function drawFrames(ctx, lw, fs) {
-    for (const cl of frameClusters()) { const ds = cl.map(i => st.dets[i]), n = Math.min(5, ds.length), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
+    for (const cl of frameClusters()) { const ds = cl.map(i => st.dets[i]), n = Math.min(5, ds.length + (cl.extra || 0)), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
       if (n < 2 && !cl.manual) continue;
       ctx.strokeStyle = FCOL[n]; ctx.lineWidth = lw * (cl.manual ? 2.2 : 1.4); if (!cl.manual) ctx.setLineDash([5 * lw, 3 * lw]); ctx.strokeRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8); ctx.setLineDash([]);
       ctx.font = `bold ${fs}px system-ui`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; const t = ds.length + ' п.'; ctx.strokeText(t, x1 + 6, y0 + fs); ctx.fillStyle = FCOL[n]; ctx.fillText(t, x1 + 6, y0 + fs); }
@@ -673,7 +677,18 @@
   function frameClusters() { const L = st.dets.filter(d => !d.off && st.samples[d.ti] && st.samples[d.ti].on && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid);
     // рамки, заданные вручную («▣ рамка ЭУИ»), — как есть; остальные значки — группы вплотную
     const man = new Map(), auto = []; L.forEach(d => { if (d.fg) { if (!man.has(d.fg)) man.set(d.fg, []); man.get(d.fg).push(st.dets.indexOf(d)); } else auto.push(d); });
-    const out = SYM.frames(auto).map(cl => cl.map(i => st.dets.indexOf(auto[i]))); man.forEach(cl => { cl.manual = true; out.push(cl); }); return out; }
+    // пропущенный модуль между двумя найденными в одной рамке (кабель-канал с проводом поверх, нераспознанная клавиша) — пустая ячейка, чтобы рамка не распалась на две
+    const virt = [];
+    if (st.ink) for (let i = 0; i < auto.length; i++) for (let j = i + 1; j < auto.length; j++) { const a = auto[i], b = auto[j]; if (!a.mod || !b.mod) continue;
+      const S = Math.max(a.w, a.h), ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2, dx = bx - ax, dy = by - ay;
+      const hor = Math.abs(dy) < S * 0.3 && Math.abs(Math.abs(dx) - 2 * S * 0.93) < S * 0.25, ver = Math.abs(dx) < S * 0.3 && Math.abs(Math.abs(dy) - 2 * S * 0.93) < S * 0.25; if (!hor && !ver) continue;
+      const m = { x: (ax + bx) / 2 - a.w / 2, y: (ay + by) / 2 - a.h / 2, w: a.w, h: a.h, mod: true, virt: true }; if (auto.some(d => Math.abs(d.x - m.x) < S * 0.4 && Math.abs(d.y - m.y) < S * 0.4) || virt.some(d => Math.abs(d.x - m.x) < 3 && Math.abs(d.y - m.y) < 3)) continue;
+      // у ячейки должен быть контур модуля
+      let n = 0, k = 0; const on = (x, y) => (st.ink.g[Math.round(y) * st.ink.w + Math.round(x)] || 0) > 0.2;
+      for (let t = 0; t <= 1; t += 0.1) { n += 4; k += on(m.x + t * m.w, m.y + 1) || on(m.x + t * m.w, m.y + 2); k += on(m.x + t * m.w, m.y + m.h - 2) || on(m.x + t * m.w, m.y + m.h - 1); k += on(m.x + 1, m.y + t * m.h) || on(m.x + 2, m.y + t * m.h); k += on(m.x + m.w - 2, m.y + t * m.h) || on(m.x + m.w - 1, m.y + t * m.h); }
+      if (k / n > 0.75) virt.push(m); }
+    const all = auto.concat(virt);
+    const out = SYM.frames(all).map(cl => { const r = cl.filter(i => !all[i].virt).map(i => st.dets.indexOf(all[i])); r.extra = cl.length - r.length; return r; }).filter(r => r.length); man.forEach(cl => { cl.manual = true; out.push(cl); }); return out; }
   /** «▣ рамка ЭУИ»: все значки ЭУИ в прямоугольнике — одна рамка на столько постов, сколько значков. */
   function setFrame(R) {
     const ins = st.dets.filter(d => !d.off && st.samples[d.ti] && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid && d.x + d.w / 2 >= R.x && d.x + d.w / 2 <= R.x + R.w && d.y + d.h / 2 >= R.y && d.y + d.h / 2 <= R.y + R.h);
@@ -694,7 +709,7 @@
   function frameCounts() {
     const f = {}, add = (r, n) => { f[r] = f[r] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; while (n > 0) { const k = Math.min(5, n); f[r][k]++; n -= k; } };
     const cls = frameClusters().map(cl => { const ds = cl.map(i => st.dets[i]), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
-      const rv = {}; ds.forEach(d => { const r = roomName(d.room); rv[r] = (rv[r] || 0) + 1; }); return { n: ds.length, x0, y0, x1, y1, room: Object.entries(rv).sort((a, b) => b[1] - a[1])[0][0], lbl: null, sz: Math.max(...ds.map(d => Math.max(d.w, d.h))), manual: !!cl.manual }; });
+      const rv = {}; ds.forEach(d => { const r = roomName(d.room); rv[r] = (rv[r] || 0) + 1; }); return { n: ds.length + (cl.extra || 0), x0, y0, x1, y1, room: Object.entries(rv).sort((a, b) => b[1] - a[1])[0][0], lbl: null, sz: Math.max(...ds.map(d => Math.max(d.w, d.h))), manual: !!cl.manual }; });
     st.frameDiag = [];
     if (st.frameLbl && st.frameLbl.length) {
       // каждой подписи — ближайшая группа значков (подписи стоят рядом с рамкой)

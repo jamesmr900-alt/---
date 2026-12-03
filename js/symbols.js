@@ -43,7 +43,7 @@
     for (let i = 0; i < g.length; i++) g[i] = 1 - (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / 255; return { g, w: cv.width, h: cv.height }; };
 
   /* ---------- таблицы: экспликация механизмов / условные обозначения / экспликация помещений ---------- */
-  const TYPE_RX = /(Выключател|Переключател|Мастер|Розетк|Рамк|Рама(?![а-яё])|Регулятор|Вентилятор|INT\b|Подвес|Бра(?![а-яё])|Торшер|Ночник|Панел|Даунлайт|Downlight|Терморегул|Датчик|Кнопк|Звонок|Диммер|Светорегул|USB|HDMI|Интернет|RJ45|Телефон|Компьют|Телевиз|Домофон|Заглушк|Подсветк|Светильник|Бра\b|Люстр|Спот|Трек|Шинопровод|Лент|LED|Прожектор|Торшер)/i;
+  const TYPE_RX = /(Кабель-?\s*канал|Выключател|Переключател|Мастер|Розетк|Рамк|Рама(?![а-яё])|Регулятор|Вентилятор|INT\b|Подвес|Бра(?![а-яё])|Торшер|Ночник|Панел|Даунлайт|Downlight|Терморегул|Датчик|Кнопк|Звонок|Диммер|Светорегул|USB|HDMI|Интернет|RJ45|Телефон|Компьют|Телевиз|Домофон|Заглушк|Подсветк|Светильник|Бра\b|Люстр|Спот|Трек|Шинопровод|Лент|LED|Прожектор|Торшер)/i;
   S.TYPE_RX = TYPE_RX;
   /** Строки таблицы обозначений: подпись (и количество, если есть) + место значка слева от подписи. */
   S.legendRows = (items, W) => {
@@ -51,17 +51,18 @@
     const head = items.find(i => /экспликац[а-я]*\s+механизм|спецификаци[а-я]*\s+розет/i.test(i.s)) || items.find(i => /экспликац[а-я]*\s+светильник|ведомост[а-я]*\s+(светильник|по\s+электрик|осветит)|спецификаци[а-я]*\s+(светильник|осветит)/i.test(i.s)) || items.find(i => /условные\s+обозначени/i.test(i.s));
     const near = i => !head || (i.y > head.y - head.h && i.y < head.y + head.h * 8 && Math.abs(i.x - head.x) < W * 0.35);
     const uo = items.find(i => /^УО$/i.test(i.s) && near(i)) || items.find(i => /^(обознач|усл\.?(\s|$)|усл\.?\s*об|2d|символ|изображ|знак)/i.test(i.s) && i.s.length <= 16 && near(i));   // заголовок колонки, а не подпись «Обозначение группы светильников»
-    const qh = items.find(i => /^(кол|коли)/i.test(i.s) && (!head || (i.y > head.y - head.h && i.y < head.y + head.h * 8))), rightLim = qh ? qh.x - 2 : 1e9;
+    const qh = items.find(i => /^(кол|коли)/i.test(i.s) && !/уч/i.test(i.s) && (!head || (i.y > head.y - head.h && i.y < head.y + head.h * 8))), rightLim = qh ? qh.x - 2 : 1e9;
     for (const ln of lines) {
       for (let k = 0; k < ln.items.length; k++) {
-        const it = ln.items[k]; if (!TYPE_RX.test(it.s) || /^(вывод|электровывод|э-вывод|кабель|короб|щит)/i.test(it.s) || /^[а-яё(]/.test(it.s) || /\+7|e-?mail|www\.|тел\.?\s*:|телефон\s*:/i.test(ln.s)) continue;
+        const it = ln.items[k]; if (!TYPE_RX.test(it.s) || /^(вывод|электровывод|э-вывод|кабель(?!-?\s*канал)|короб|щит)/i.test(it.s) || /^[а-яё(]/.test(it.s) || /\+7|e-?mail|www\.|тел\.?\s*:|телефон\s*:/i.test(ln.s)) continue;
         if (head && (it.y < head.y - 2 || Math.abs(it.x - head.x) > W * 0.25)) continue;    // только в блоке обозначений
         if (qh && (it.x > rightLim || it.x < qh.x - W * 0.3)) continue;
         let label = it.s, j = k + 1, qty = null;
         while (j < ln.items.length && ln.items[j].x < rightLim && Math.abs(ln.items[j].y - it.y) < it.h * 0.35 && ln.items[j].x - (ln.items[j - 1].x + ln.items[j - 1].w) < it.h * 1.5 && !/^\d{1,4}$/.test(ln.items[j].s)) label += ' ' + ln.items[j++].s;
         for (; j < ln.items.length; j++) { if (qh && ln.items[j].x > qh.x + qh.w + it.h * 3) break; if (!qh && ln.items[j].x - (ln.items[j - 1].x + ln.items[j - 1].w) > it.h * 6) break;   // без колонки «Кол-во» число дальше — размер на плане, не количество
           if (/^\d{1,4}$/.test(ln.items[j].s)) { qty = +ln.items[j].s; break; } }
-        if (rows.some(r => Math.abs(r.y - it.y) < it.h * 0.5)) continue;
+        { const dup = rows.findIndex(r => Math.abs(r.y - it.y) < it.h * 0.5);   // в одной строке легенды — одна позиция (кабель-канал уступает)
+          if (dup >= 0) { if (rows[dup].cable && !/^кабель/i.test(it.s)) rows.splice(dup, 1); else continue; } }
         // ячейка значка: колонка «УО / Усл. об. / 2D-символ» (слева или справа от подписи), иначе — слева от подписи
         let left = uo ? uo.x - it.h * 0.6 : it.x - it.h * 4.2, right = it.x - it.h * 0.25;
         if (uo && uo.x > it.x + it.h) { left = uo.x - it.h * 1.2; right = uo.x + Math.max(uo.w, it.h * 3) + it.h * 1.2; }
@@ -70,7 +71,8 @@
         for (let g = 0; g < 3; g++) { const nx = items.filter(o => o !== it && o.y > yb + it.h * 0.5 && o.y < yb + it.h * 1.9 && Math.abs(o.x - it.x) < it.h * 1.2 && (!qh || o.x < rightLim) && !TYPE_RX.test(o.s) && !/^\d{1,4}$/.test(o.s)).sort((a, b) => a.y - b.y)[0];
           if (!nx) break; const same = items.filter(o => Math.abs(o.y - nx.y) < it.h * 0.35 && o.x >= nx.x && o.x < (qh ? rightLim : nx.x + W * 0.2) && !/^\d{1,4}$/.test(o.s)).sort((a, b) => a.x - b.x);
           label += ' ' + same.map(o => o.s).join(' '); yb = nx.y; }
-        rows.push({ label: label.replace(/\s+/g, ' ').trim(), qty, x: it.x, y: it.y, yb, h: it.h, icon: { x0: left, x1: right, y0: it.y - it.h * 1.25, y1: yb + it.h * 0.45 } });
+        rows.push({ cable: /^кабель/i.test(it.s) || undefined, label: label.replace(/\s+/g, ' ').trim(), qty, x: it.x, y: it.y, yb, h: it.h, icon: { x0: left, x1: right, y0: it.y - it.h * 1.25, y1: yb + it.h * 0.45 } });
+        if (/^кабель/i.test(it.s)) continue;   // надпись «кабель-канал» на плане может стоять в одной линии со строкой легенды — дальше по линии ищем настоящую позицию
         break;
       }
     }
@@ -80,7 +82,9 @@
       groups.sort((a, b) => b.rows.length - a.rows.length);
       if (groups[0].rows.length >= 3) { const keep = new Set(groups[0].rows); for (let i = rows.length - 1; i >= 0; i--) if (!keep.has(rows[i])) rows.splice(i, 1); }
     }
-    for (let i = rows.length - 1; i >= 0; i--) if (/^(обозначение\s+групп|план\s)/i.test(rows[i].label)) rows.splice(i, 1);   // линия групп и заголовок листа — не значки
+    for (let i = rows.length - 1; i >= 0; i--) if (/^(обозначение\s+групп|план\s)/i.test(rows[i].label)) rows.splice(i, 1);
+    { const xs = rows.filter(r => !r.cable).map(r => r.x).sort((a, b) => a - b), mx = xs[xs.length >> 1];   // «кабель-канал» — только строкой в колонке легенды, а не надписью на плане
+      if (xs.length >= 2) for (let i = rows.length - 1; i >= 0; i--) if (rows[i].cable && Math.abs(rows[i].x - mx) > rows[i].h * 3) rows.splice(i, 1); }   // линия групп и заголовок листа — не значки
     // окно значка по высоте — между серединами соседних строк (значок стоит по центру блока подписи, а подпись бывает в 2–3 строки)
     if (rows.length > 1) { rows.sort((a, b) => a.y - b.y); const cy = r => (r.y - r.h * 0.85 + r.yb + r.h * 0.15) / 2, cs = rows.map(cy), dd = cs.slice(1).map((c, i) => c - cs[i]).filter(d => d > 2).sort((a, b) => a - b), pitch = dd[dd.length >> 1];
       if (isFinite(pitch)) rows.forEach((r, i) => { const up = i ? (cs[i] - cs[i - 1]) / 2 : pitch / 2, dn = i < rows.length - 1 ? (cs[i + 1] - cs[i]) / 2 : pitch / 2; r.icon.y0 = cs[i] - Math.min(up, pitch * 0.75); r.icon.y1 = cs[i] + Math.min(dn, pitch * 0.75); }); }
@@ -488,20 +492,53 @@
       for (let y = ya2; y <= yb2; y++) for (let x = xa2; x <= xb2; x++) { n2++; const k = (y * ink.w + x) * 4; d2 += (ink.g[y * ink.w + x] || 0) > 0.6 && Math.max(rgb[k], rgb[k + 1], rgb[k + 2]) - Math.min(rgb[k], rgb[k + 1], rgb[k + 2]) < 40; } if (n2) v = Math.max(v, d2 / n2); }   // в вертикальной рамке пометка слева
     return v;   // залитая шапка ≈ 0,2–0,4; контурная дуга, клавиша, линия рамки ≈ 0,02–0,08
   }
+  /** Модули ЭУИ на плане. Тонкие линии на плане бывают бледнее, чем в легенде (сглаживание) — если при обычном пороге модулей не набралось, ещё раз с низким. */
   S.findModules = (rgb, W, H, ink, samples, region, exclude, force) => {
+    const r = findModulesAt(0.35, rgb, W, H, ink, samples, region, exclude, force); if (r.handled.length) return r;
+    const r2 = findModulesAt(0.2, rgb, W, H, ink, samples, region, exclude, force); return r2.handled.length ? r2 : r;
+  };
+  function findModulesAt(thr, rgb, W, H, ink, samples, region, exclude, force) {
     const tps = samples.map((s, i) => { const m = S.moduleOf(ink, s.bb); if (!m) return null; const md = modDesc(ink, rgb, W, m); return { i, size: m.x1 - m.x0 + 1, d: md.d, fill: md.fill, cap: capOf(ink, m, s.bb.y) }; });
-    const ok = tps.filter(Boolean); if (ok.length < (force ? 1 : 2)) return { found: [], handled: [] };
+    const ok = tps.filter(Boolean); S._dbgM = { stage: 'tpl', ok: ok.length }; if (ok.length < (force ? 1 : 2)) return { found: [], handled: [] };
     const R = region || { x0: 0, y0: 0, x1: W, y1: H }, x0 = Math.max(1, Math.floor(R.x0)), y0 = Math.max(1, Math.floor(R.y0)), x1 = Math.min(W - 1, Math.ceil(R.x1)), y1 = Math.min(H - 1, Math.ceil(R.y1));
-    const bin = new Uint8Array(ink.g.length); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bin[y * W + x] = ink.g[y * W + x] > 0.35 ? 1 : 0;
+    const bin = new Uint8Array(ink.g.length); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bin[y * W + x] = ink.g[y * W + x] > thr ? 1 : 0;
     const smin = Math.min(...ok.map(t => t.size)), smax = Math.max(...ok.map(t => t.size));
     const inEx = c => (exclude || []).some(e => (c.x0 + c.x1) / 2 > e.x0 && (c.x0 + c.x1) / 2 < e.x1 && (c.y0 + c.y1) / 2 > e.y0 && (c.y0 + c.y1) / 2 < e.y1);
     const inSmp = c => samples.some(s => !s.man && c.x0 < s.bb.x + s.bb.w && c.x1 > s.bb.x && c.y0 < s.bb.y + s.bb.h && c.y1 > s.bb.y);
-    let cand = comps(bin, W, H, x0, y0, x1, y1).filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.1 * cw) && cw >= smin * 0.75 && cw <= smax * 2 && !inEx(c) && !inSmp(c) && boxDark(ink, c, 0.35) > 0.88; });
+    // модули вплотную в одной рамке (общие стороны) сливаются в полосу n×1 — режем на n квадратов
+    const raw = [];
+    for (const c of comps(bin, W, H, x0, y0, x1, y1)) { raw.push(c); const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, sd = Math.min(cw, ch), L = Math.max(cw, ch), n = Math.round(L / sd);
+      if (n < 2 || n > 6 || Math.abs(L / sd - n) > 0.12 * n || sd < smin * 0.6 || sd > smax * 2) continue;
+      for (let k = 0; k < n; k++) raw.push(cw >= ch ? { x0: Math.round(c.x0 + k * cw / n), x1: Math.round(c.x0 + (k + 1) * cw / n) - (k < n - 1 ? 0 : 0), y0: c.y0, y1: c.y1, split: 1 } : { x0: c.x0, x1: c.x1, y0: Math.round(c.y0 + k * ch / n), y1: Math.round(c.y0 + (k + 1) * ch / n), split: 1 }); }
+    // модули, слитые с рамкой и выносками в одно целое, находим по «дыркам»: светлая внутренность модуля в тёмном контуре
+    // (цветная заливка модуля — не контур: тёмным считаем только серое/чёрное); модуль из двух клавиш — две половинки рядом
+    { const inv = new Uint8Array(ink.g.length);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * W + x) * 4, sat = Math.max(rgb[k], rgb[k + 1], rgb[k + 2]) - Math.min(rgb[k], rgb[k + 1], rgb[k + 2]); inv[y * W + x] = bin[y * W + x] && sat < 45 ? 0 : 1; }
+      const halves = [];
+      for (const h of comps(inv, W, H, x0, y0, x1, y1)) { const hw = h.x1 - h.x0 + 1, hh = h.y1 - h.y0 + 1; if (h.x0 <= x0 || h.y0 <= y0 || h.x1 >= x1 - 1 || h.y1 >= y1 - 1) continue;
+        if (h.a < hw * hh * 0.5) continue;
+        { // контур модуля тонкий; у буквы «О» логотипа или жирной рамки — толстый
+          const lim = Math.max(4, Math.round(Math.max(hw, hh) * 0.15)), cy = Math.round((h.y0 + h.y1) / 2), cx = Math.round((h.x0 + h.x1) / 2);
+          const run = (x, y, dx, dy) => { let n = 0; while (n <= lim + 1 && x >= 0 && y >= 0 && x < W && y < H && !inv[y * W + x]) { n++; x += dx; y += dy; } return n; };
+          const th = [run(h.x0 - 1, cy, -1, 0), run(h.x1 + 1, cy, 1, 0), run(cx, h.y0 - 1, 0, -1), run(cx, h.y1 + 1, 0, 1)];
+          if (th.filter(t => t > lim).length >= 2) continue; }
+        if (Math.abs(hw - hh) <= Math.max(2, 0.12 * hw) && hw >= smin * 0.5 && hw <= smax * 1.6) { const e = Math.max(1, Math.round(hw * 0.04)); raw.push({ x0: h.x0 - e, y0: h.y0 - e, x1: h.x1 + e, y1: h.y1 + e, hole: 1 }); continue; }
+        const L = Math.max(hw, hh), sh = Math.min(hw, hh); if (L >= smin * 0.5 && L <= smax * 1.6 && Math.abs(L / sh - 2.15) < 0.45) halves.push(Object.assign({ v: hh > hw }, h)); }
+      for (let i = 0; i < halves.length; i++) for (let j = i + 1; j < halves.length; j++) { const a = halves[i], b = halves[j]; if (a.v !== b.v) continue;
+        const L = a.v ? a.y1 - a.y0 : a.x1 - a.x0, ok = a.v ? Math.abs(a.y0 - b.y0) <= 2 && Math.abs(b.x0 - a.x1) <= L * 0.2 + 2 : Math.abs(a.x0 - b.x0) <= 2 && Math.abs(b.y0 - a.y1) <= L * 0.2 + 2;
+        const okR = a.v ? Math.abs(a.y0 - b.y0) <= 2 && Math.abs(a.x0 - b.x1) <= L * 0.2 + 2 : Math.abs(a.x0 - b.x0) <= 2 && Math.abs(a.y0 - b.y1) <= L * 0.2 + 2;
+        if (!ok && !okR) continue; const x0b = Math.min(a.x0, b.x0), y0b = Math.min(a.y0, b.y0), x1b = Math.max(a.x1, b.x1), y1b = Math.max(a.y1, b.y1), e = Math.max(1, Math.round((x1b - x0b) * 0.04));
+        raw.push({ x0: x0b - e, y0: y0b - e, x1: x1b + e, y1: y1b + e, hole: 2 }); } }
+    let cand = raw.filter(c => { const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; return Math.abs(cw - ch) <= Math.max(2, 0.1 * cw) && cw >= smin * 0.6 && cw <= smax * 2 && !inEx(c) && !inSmp(c) && boxDark(ink, c, thr) > 0.88; });
     // размер модулей на плане — самый частый
     const hist = {}; cand.forEach(c => { const v = c.x1 - c.x0 + 1; hist[v] = (hist[v] || 0) + 1; }); let Sz = 0, bc = 0; for (const k in hist) { const v = hist[k] + (hist[+k - 1] || 0) + (hist[+k + 1] || 0); if (v > bc) { bc = v; Sz = +k; } }
-    if (bc < 3) return { found: [], handled: [] };
+    S._dbgM = { stage: 'size', bc, Sz, n: cand.length, hist: Object.entries(hist).sort((a, b) => b[1] - a[1]).slice(0, 8) }; if (bc < 3) return { found: [], handled: [] };
     if (force && force.size) Sz = force.size;   // «Найти ещё»: размер модулей уже известен по первому поиску
     cand = cand.filter(c => Math.abs(c.x1 - c.x0 + 1 - Sz) <= Math.max(2, Sz * 0.12));
+    { // один модуль — один кандидат (квадрат по контуру, «дырка» внутри и половинки дают один и тот же модуль)
+      const keep = []; cand.sort((a, b) => (a.hole || 0) - (b.hole || 0));
+      for (const c of cand) { const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; if (!keep.some(k => Math.abs((k.x0 + k.x1) / 2 - cx) < Sz * 0.45 && Math.abs((k.y0 + k.y1) / 2 - cy) < Sz * 0.45)) keep.push(c); }
+      cand = keep; }
     const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
     const found = []; S._dbgC = []; S._dbgM = { Sz, n: cand.length, tpl: ok.map(t => [t.i, t.size, t.fill.join(','), +t.d.sd.toFixed(3), +t.cap.toFixed(3)]) };
     for (const c of cand) {
@@ -528,7 +565,7 @@
     // модульная схема подтверждается, только если большинство квадратов на плане узнано (иначе это другой вид легенды — работает обычный поиск)
     if (!force && found.length < Math.max(5, cand.length * 0.6)) return { found: [], handled: [], n: cand.length, got: found.length };
     return { found, handled: ok.map(t => t.i), size: Sz, tplSize: smin, n: cand.length, got: found.length };
-  };
+  }
   /** Главный цвет значка (насыщенный), если есть. */
   S.keyColor = (rgb, W, bb) => { const h = new Map(); let n = 0;
     for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x; x < bb.x + bb.w; x++) { const k = (y * W + x) * 4, r = rgb[k], g = rgb[k + 1], b = rgb[k + 2]; if (Math.max(r, g, b) - Math.min(r, g, b) < 60) continue; n++; const key = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4); h.set(key, (h.get(key) || 0) + 1); }
