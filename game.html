@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Maytoni · Найди похожий</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23b08d57%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=202612030827">
+<link rel="stylesheet" href="css/app.css?v=202612030851">
 <style>
 /* Игра «Найди похожий»: пользователи без ИИ пополняют общую память аналогов Барсика.
    Образец — светильник каталога, 4 варианта другой серии того же типа; выбор пишется в ту же базу, что и выбор в чате Барсика. */
@@ -56,15 +56,16 @@
     <div id="lookOut" class="mute" style="margin-top:8px">Здесь видно, какие артикулы выбирали как похожие на заданный — без ИИ, по ответам пользователей.</div>
   </section>
 </main>
-<script src="js/config.js?v=202612030827"></script>
-<script src="js/engine.js?v=202612030827"></script>
-<script src="js/analogs.js?v=202612030827"></script>
+<script src="js/config.js?v=202612030851"></script>
+<script src="js/engine.js?v=202612030851"></script>
+<script src="js/analogs.js?v=202612030851"></script>
 <script>
 {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CATS = [['Люстры и подвесы', ['подвесной']], ['Бра', ['настенный']], ['Потолочные', ['потолочный']], ['Настольные и торшеры', ['настольный', 'напольный']], ['Встраиваемые, треки, ленты', ['встраиваемый', 'трековый', 'трековый подвесной', 'накладной', 'лента', 'профиль', 'шинопровод', 'блок питания', 'контроллер']], ['Все', null]];
   let EXT = [], POOL = [];      // POOL — весь каталог другого производителя без подборки (data/ext-pool.json)      // товары других производителей с подобранными аналогами (data/ext-refs.json) — на сайте показываются через /api/img
+  // картинка образца: сначала напрямую с сайта (быстрее; Odeon медленно отвечает серверу Vercel), при ошибке — через прокси /api/img
   const extImg = u => /^(localhost|127\.)/.test(location.hostname) ? u : '/api/img?u=' + encodeURIComponent(u);
   let cat = 0, pool = [], cur = null, mine = 0, lock = false;
   try { mine = +localStorage.getItem('maytoni_game_n') || 0; } catch (e) { }
@@ -130,7 +131,7 @@
     lock = false; cur = await pickRound();
     if (!cur) { $('#play').innerHTML = '<p>В этой категории мало товаров с фото — выберите другую.</p>'; return; }
     const r = cur.ref, E = cur.ext;
-    const refBox = E ? `<div class="gm-ref"><h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" src="${esc(extImg(E.img))}" onerror="this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))"></div>
+    const refBox = E ? `<div class="gm-ref"><h2 style="font-size:16px">${esc(E.name.split(':')[0])}</h2><div class="mute">${esc(E.desc || '')}</div><div class="gm-im"><img alt="" referrerpolicy="no-referrer" src="${esc(E.img)}" data-px="${esc(extImg(E.img))}" onerror="if(this.dataset.px&&this.src!==new URL(this.dataset.px,location.href).href){this.src=this.dataset.px}else{this.replaceWith(Object.assign(document.createElement('i'),{textContent:'фото не загрузилось'}))}"></div>
       <div class="gm-src">Источник: <a href="${esc(E.url)}" target="_blank" rel="noopener">${esc(E.site)}</a></div></div>`
       : `<div class="gm-ref"><h2>${esc(r.a)}</h2><div class="mute">${esc((r.n || '').slice(0, 110))}</div>${img(r.a)}</div>`;
     $('#play').innerHTML = `<div class="gm-play">${refBox}
