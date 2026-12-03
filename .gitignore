@@ -1,3 +1,4 @@
 dist-artifact/
 tmp_r/
 data/photos-test/
+__pycache__/
