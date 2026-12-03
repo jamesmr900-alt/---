@@ -43,6 +43,12 @@ export async function GET(req) {
   if (!URL_ || !TOKEN) return J({ storage: false });
   const q = new URL(req.url).searchParams, me = key(q.get('nick'));
   try {
+    if (q.get('op') === 'done') {    // какие из образцов (набор дня) человек уже оценил — прогресс не теряется при смене устройства / очистке браузера
+      const refs = String(q.get('refs') || '').split(',').filter(Boolean).slice(0, 40);
+      if (!me || !refs.length) return J({ done: [] });
+      const [v] = await pipe([['HMGET', 'g:usr:' + me, ...refs]]);
+      return J({ done: refs.filter((r, i) => v[i] != null) });
+    }
     if (q.get('op') === 'match') {
       if (!me) return J({ match: [] });
       const [mine] = await pipe([['HGETALL', 'g:usr:' + me]]);
