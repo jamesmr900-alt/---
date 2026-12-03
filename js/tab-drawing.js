@@ -131,6 +131,8 @@
       const m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
       if (st.mode === 'eui' && !m) squareTrim(bb);   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
       const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
+      // лист ЭУИ: LED-лента в легенде — это линия, а не значок: не искать (галочку можно включить)
+      if (st.mode === 'eui' && !m && /(^|[^а-яё])лент[аыу]?(?![а-яё])/i.test(r.label) && !/розет|выключ|переключ|рамк/i.test(r.label)) { smp.on = false; smp.why = 'не ЭУИ — не ищется (включите, если нужно)'; }
       if (m && smp.kind === 'light' && window.KPM) {   // марка подсказывает тип: Br — бра, Tr — трек
         const hint = /^(br|бр)/i.test(m.s) && !/бра|настен/i.test(r.label) ? 'Бра настенный ' : /^(tr|тр)\d/i.test(m.s) && !/трек|шинопровод/i.test(r.label) ? 'Шинопровод трек ' : '';
         if (hint) { const q = KPM.suggest(hint + r.label); if (q && q.a) { smp.a = q.a; smp.why = q.why; smp.alts = q.alts; } } }
@@ -213,6 +215,14 @@
         out.push(Object.assign(b, { s: w })); }
     }
     st._tb = { items: st.items, list: out }; return out;
+  }
+  /** Доля прямоугольника, занятая текстом PDF (буквы, «h=900», номера помещений) — значки ЭУИ рисуют линиями, а не текстом. */
+  function textFrac(R) { let a = 0; const A = Math.max(1, R.w * R.h); for (const b of textBoxes()) { const ix = Math.min(R.x + R.w, b.x + b.w) - Math.max(R.x, b.x), iy = Math.min(R.y + R.h, b.y + b.h) - Math.max(R.y, b.y); if (ix > 0 && iy > 0) a += ix * iy; } return Math.min(1, a / A); }
+  /** Найденное, которое на деле — текст (буквы примечаний, подписи «ИНТ», «h=…», номер помещения): убрать. Образцы, в которых сам значок с текстом (TV, ТП), не трогаем. */
+  function dropText(list) {
+    if (st.dwg || !(st.items && st.items.length)) return list;
+    const keep = list.filter(d => { const s = st.samples[d.ti]; if (!s || s.mark || d.mark || d.manual) return true; if (s._tf == null) s._tf = textFrac(s.bb); return s._tf >= 0.12 || textFrac(d) < 0.3; });
+    st.textDropped = (st.textDropped || 0) + list.length - keep.length; return keep;
   }
   const inBox = (b, R) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx >= R.x0 && cx <= R.x1 && cy >= R.y0 && cy <= R.y1; };
   /** Марка внутри прямоугольника (ячейка «Марка» легенды или обведённый образец). */
@@ -349,10 +359,11 @@
     st.rgb = st.rgb || SYM.rgbOf(st.cv);
     // ЭУИ «модулями в рамках»: модуль внутри квадратного значка легенды ищется сам по себе (на плане модули стоят в общей рамке)
     let modF = [];
-    if (st.mode === 'eui') { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
+    const euiAct = act.filter(o => { const q = st.samples[o.i]; return q && q.kind === 'eui'; });   // модули — только у образцов ЭУИ (светильники ищутся как раньше)
+    if (st.mode === 'eui' && euiAct.length) { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, euiAct.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
       if (!append) st.modScheme = mf.handled.length ? mf.size : 0;
-      if (mf.handled.length) { const h = new Set(mf.handled); modF = mf.found.map(d => Object.assign(d, { ti: act[d.ti].i, grp: 'mod' })); act = act.filter((o, k) => !h.has(k)); } }
-    if (!act.length) { const found0 = modF; if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
+      if (mf.handled.length) { const h = new Set(mf.handled.map(k => euiAct[k])); modF = mf.found.map(d => Object.assign(d, { ti: euiAct[d.ti].i, grp: 'mod' })); act = act.filter(o => !h.has(o)); } }
+    if (!act.length) { const found0 = dropText(modF); if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
     const k = byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1;
     if (SYM.cfg.rescale !== false && Math.abs(k - 1) > 0.08 && k > 0.3 && k < 3) {
@@ -400,6 +411,7 @@
     found.sort((a, b) => (b.c || 0) - (a.c || 0)); { const keep = []; for (const d of found) if (!keep.some(o => near(o, d))) keep.push(d); found = keep; }
     const allS = st.samples.flatMap(s => [s.bb, ...(s.extra || []).map(e => e.bb)]);
     found = found.filter(d => !(st.exclude || []).some(e => d.x + d.w / 2 > e.x0 && d.x + d.w / 2 < e.x1 && d.y + d.h / 2 > e.y0 && d.y + d.h / 2 < e.y1)).filter(d => !st.samples.some(s => d.x < s.bb.x + s.bb.w && d.x + d.w > s.bb.x && d.y < s.bb.y + s.bb.h && d.y + d.h > s.bb.y));
+    found = dropText(found);
     if (!append) { st.dets = st.dets.filter(d => (d.vec && st.samples[d.ti] && st.samples[d.ti].vec) || d.mark).concat(found.filter(d => !st.samples[d.ti] || !st.samples[d.ti].vec)); st.rejected = []; }
     else { // добавить только новое: не там, где уже есть значок, и не там, где значок удалён вручную
       found = found.filter(d => !st.dets.some(o => near(o, d)) && !(st.rejected || []).some(o => near(o, d)));
@@ -420,8 +432,9 @@
     if (!act.length && nm) { setMsg(`Найдено по маркам (подписям на плане): ${nm}. Сверьте с ведомостью справа.`); drawSamples(); draw(); drawGroups(); results(); return; }
     if (!act.length) { setMsg(st.samples.some(s => s.vec) ? 'Все позиции посчитаны по объектам DWG. Чтобы искать по картинке — обведите значок инструментом «▭ образец».' : 'Нет образцов для поиска.'); return; }
     $('#dFind').disabled = true; prog('Ищу значки… 0%');
+    st.textDropped = 0;
     try { await runFind(act, false); st.samples.forEach(s => (s.extra || []).forEach(e => { e.used = true; }));
-      setMsg(`Найдено значков: ${st.dets.length}. Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
+      setMsg(`Найдено значков: ${st.dets.length}.${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
     } catch (err) { setMsg('Поиск не удался: ' + err.message); }
     prog(''); $('#dFind').disabled = false; drawSamples(); draw(); drawGroups(); results();
   };

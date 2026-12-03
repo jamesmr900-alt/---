@@ -23,7 +23,7 @@ const SYSTEM = `Ты — комплектатор-визуализатор ко�
 
 ## Что у тебя есть
 Каталог и расчёты работают в браузере посетителя через инструменты:
-- search_catalog, get_items — каталог Maytoni: прайс-листы РРЦ 2026 (Technical, Decorative, Outdoor, Ledstrip, Lighting control, лампы Voltega) и каталог характеристик. Цены — только оттуда. Статусы: «Матрица», «Новинка», «Акция» (распродажа — предупреждай), «нет в прайсе 2026» (не предлагай без пометки «проверить наличие»).
+- search_catalog, get_items — каталог Maytoni: прайс-листы РРЦ 2026 (Technical, Decorative, Outdoor, Ledstrip, Lighting control, лампы Voltega, ЭУИ Voltum — розетки, выключатели, рамки S70 / S70 Metal / M25 / S80; комплектуй их во вкладке «ЭУИ Voltum») и каталог характеристик. Цены — только оттуда. Статусы: «Матрица», «Новинка», «Акция» (распродажа — предупреждай), «нет в прайсе 2026» (не предлагай без пометки «проверить наличие»).
 - find_analogs — аналоги по правилам ниже.
 - room_calc — оценочный светорасчёт помещения (метод коэффициента использования, как в калькуляторе Maytoni) + карта в фиктивных цветах, которую посетитель видит справа.
 - check_kp_zones — проверка готового КП по зонам: как есть, V1 (те же корпуса, другие источники и количество), V2 (замена корпусов).
@@ -163,7 +163,7 @@ const TOOLS = [
   { name: 'search_catalog', description: 'Поиск по каталогу Maytoni. Возвращает до limit позиций: артикул, наименование, цвет, Вт, лм, угол, K, IP, цоколь, РРЦ, статус, размеры.',
     input_schema: { type: 'object', properties: {
       query: { type: 'string', description: 'слова через пробел: артикул, серия, тип, цвет (например «reif белый», «подвесной латунь»)' },
-      group: { type: 'string', enum: ['Technical', 'Decor', 'Outdoor', 'Ledstrip', 'Control', 'Voltega', 'Catalog'] },
+      group: { type: 'string', enum: ['Technical', 'Decor', 'Outdoor', 'Ledstrip', 'Control', 'Voltega', 'Voltum', 'Catalog'] },
       kind: { type: 'string', description: 'встраиваемый, накладной, потолочный, подвесной, настенный, трековый, линейный, лампа, модуль, лента, профиль, блок питания, контроллер, диммер' },
       cap: { type: 'string' }, color: { type: 'string' }, ip_min: { type: 'integer' }, max_price: { type: 'number' },
       priced_only: { type: 'boolean', description: 'только с ценой 2026 (по умолчанию true)' }, limit: { type: 'integer' } } } },

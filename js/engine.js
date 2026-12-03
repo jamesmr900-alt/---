@@ -60,9 +60,10 @@
     if (/^(накладной|встраиваемый|подвесной|потолочный)$/.test(best || '')) { const m = /профил|(?:^|[^а-яё])лент|шинопровод/i.exec(t.slice(pos, pos + 30)); if (m) return /профил/i.test(m[0]) ? 'профиль' : /лент/i.test(m[0]) ? 'лента' : 'шинопровод'; }
     return best;
   }
-  function kind(x) { return detectKind(x.n) || detectKind(x.t) || ''; }
+  function kind(x) { if (x.g === 'Voltum') return 'ЭУИ'; return detectKind(x.n) || detectKind(x.t) || ''; }   // розетки/выключатели Voltum не светильники («накладная», «встраиваемая подсветка»)
   const CONTROL_KINDS = ['блок питания', 'драйвер', 'контроллер', 'диммер', 'пульт', 'шлюз', 'датчик', 'усилитель', 'выключатель', 'панель управления', 'конвертер', 'реле'];
   function cls(x) {
+    if (x.g === 'Voltum') return 'eui';
     if (['Control'].includes(x.g) || CONTROL_KINDS.includes(kind(x))) return 'control';
     if (x.g === 'Voltega' || ['лампа', 'модуль'].includes(kind(x))) return 'source';
     if (x.g === 'Decor' || x.g === 'Outdoor') return 'decor';

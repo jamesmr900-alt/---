@@ -26,6 +26,7 @@
     if (/акуст/.test(s)) return { id: 'audio' };
     if (/(tv|тв|телевиз)/.test(s) && /rj|интернет|компьют/.test(s)) return { id: 'tv_rj' };
     if (/tv|тв\b|телевиз|sat/.test(s)) return { id: 'tv' };
+    if (/телефон|rj\s*-?11/.test(s) && !/rj\s*-?45|интернет|компьют/.test(s)) return { id: 'tel' };
     if (/rj|интернет|компьют|лвс|сетев|\bint\b|^int/.test(s)) return { id: /двойн|2\s*x|x\s*2|rj45\s*\+\s*rj45/.test(s) ? 'rj45x2' : 'rj45' };
     if (/usb/.test(s)) return { id: /type[\s-]*c|\+\s*c|a\s*\+\s*c/.test(s) ? 'sock_usb_ac' : 'sock_usb_ac', why: /a\s*\+\s*a/.test(s) ? '' : 'USB A+C (есть и A+A — VLS0404)' };
     if (/ip\s*4[4-9]|влаго|крышк/.test(s)) return { id: 'sock_lid', why: 'розетка с крышкой IP40; если по проекту нужна IP44 — добавьте кожух VLS0806 или подберите влагозащищённую розетку' };
@@ -78,7 +79,7 @@
   </div>
   <div class="card"><h3>3. Серия, цвет, рамки</h3>
     <div class="grid g4">
-      <label>Серия<select id="vSer"><option value="S70">S70 (пластик)</option><option value="MET">S70 Metal (металлические накладки и рамки)</option><option value="M25">M25 (артикулы VLM, по сайту voltum.ru)</option></select></label>
+      <label>Серия<select id="vSer"><option value="S70">S70 (пластик)</option><option value="MET">S70 Metal (металлические накладки и рамки)</option><option value="M25">M25 (накладные, артикулы VLM)</option><option value="S80">S80 (артикулы VLF, белый матовый; часть позиций — скоро в продаже)</option></select></label>
       <label>Цвет изделий<select id="vCol"></select></label>
       <label>Рамки<select id="vFr"></select></label>
       <label>Цвет рамок<select id="vFrCol"></select></label>
@@ -91,9 +92,9 @@
   <div id="vOut"></div>`;
   const COLN = c => (V && V.colors[c]) || c;
   function fillSelects() {
-    const ser = $('#vSer').value, cols = ser === 'MET' ? V.MET : ser === 'M25' ? ['02', '03', '08'] : V.S70;
+    const ser = $('#vSer').value, cols = ser === 'MET' ? V.MET : ser === 'M25' ? ['02', '03', '08'] : ser === 'S80' ? ['02'] : V.S70;
     const keep = $('#vCol').value; $('#vCol').innerHTML = cols.map(c => `<option value="${c}">${c} · ${esc(COLN(c))}</option>`).join(''); if (cols.includes(keep)) $('#vCol').value = keep;
-    const fr = ser === 'MET' ? ['metal', 'plastic', 'glass'] : ser === 'M25' ? ['m25'] : ['plastic', 'glass', 'metal'];
+    const fr = ser === 'MET' ? ['metal', 'plastic', 'glass'] : ser === 'M25' ? ['m25'] : ser === 'S80' ? ['s80'] : ['plastic', 'glass', 'metal'];
     const kf = $('#vFr').value; $('#vFr').innerHTML = fr.map(k => `<option value="${k}">${esc(V.frames[k].n)}</option>`).join(''); if (fr.includes(kf)) $('#vFr').value = kf;
     fillFrameCol();
   }
@@ -157,6 +158,10 @@
   $('#vAdd').onclick = () => { rows.push({ room: 'Помещение', type: '—', qty: 1, id: 'sock_sh', why: '' }); drawRows(); };
   $('#vRooms').onclick = () => { if (!(window.PROJECT && PROJECT.data)) { $('#vMsg').textContent = 'Рабочего варианта ещё нет — сделайте его в «Подборе с нуля».'; return; } $('#vMsg').textContent = 'Помещения проекта доступны в списке «Помещение» каждой строки.'; drawRows(); };
   // подбор
+  /** Рамка на k постов, если такой нет в прайсе (металл 4–5, S80 2+) — набор меньших: [[постов, штук]]. */
+  function frameSplit(F, k) { if (F.avail[k] && F.avail[k].length) return [[k, 1]]; const out = []; let left = k; for (let j = k - 1; j >= 1 && left; j--) { if (!(F.avail[j] && F.avail[j].length)) continue; const n = Math.floor(left / j); if (n) { out.push([j, n]); left -= n * j; } } return out; }
+  const price = a => { const x = window.MT && MT.get && MT.get(a); return x && x.p > 0 ? x.p : (V && V.prices && V.prices[a]) || null; };
+  const soonOf = a => V && V.status && V.status[a];
   function build() {
     const ser = $('#vSer').value, col = $('#vCol').value, frK = $('#vFr').value, frCol = $('#vFrCol').value, asm = $('#vAsm').value === 'asm', blk = +$('#vBlk').value, ledOn = $('#vLed').checked;
     const byId = Object.fromEntries(V.items.map(i => [i.id, i])), res = [], warn = [], rooms = new Map();
@@ -168,6 +173,13 @@
       if (ser === 'M25') {
         if (it.m25 && it.cM25.includes(col)) add(r.room, it.m25 + col, `${it.n}, M25, ${COLN(col)}`, r.qty, 'в сборе');
         else { warn.push(`${r.room}: «${it.n}» в серии M25 нет — взято из S70`); add(r.room, (it.cA.includes(col) ? it.asm : it.asm) + (it.cS.includes(col) ? col : it.cS[0]), `${it.n}, S70`, r.qty, 'замена серии'); }
+        continue;
+      }
+      if (ser === 'S80') {
+        const q = it.s80;
+        if (q && q.cov && q.c.includes(col)) { add(r.room, q.mech, `Механизм S80: ${it.n}`, r.qty, 'механизм'); add(r.room, q.cov + col, `Клавиша/накладка S80: ${it.n}, ${COLN(col)}`, r.qty, 'накладка'); }
+        else if (q && !q.cov) { add(r.room, q.mech, `Механизм S80: ${it.n}`, r.qty, 'механизм'); warn.push(`${r.room}: «${it.n}» — накладки S80 в прайсе нет, уточните у Voltum`); }
+        else { warn.push(`${r.room}: «${it.n}» в серии S80 нет — взято из S70`); const c = it.cS.includes(col) ? col : it.cS[0]; add(r.room, (it.cA.includes(c) ? it.asm : it.asm) + c, `${it.n}, S70`, r.qty, 'замена серии'); }
         continue;
       }
       const cov = ser === 'MET' ? it.covM : it.cov, colsAvail = ser === 'MET' ? it.cM : it.cS;
@@ -184,12 +196,12 @@
       const fb = framesBy[room];
       if (fb && [1, 2, 3, 4, 5].some(k => fb[k] > 0)) {   // рамки по чертежу
         const used = [1, 2, 3, 4, 5].reduce((t, k) => t + k * (fb[k] || 0), 0);
-        for (const k of [1, 2, 3, 4, 5]) { if (!(fb[k] > 0)) continue; const c = F.avail[k].includes(frCol) ? frCol : F.avail[k][0]; add(room, F.base + k + c, `${F.n} на ${k} пост${k === 1 ? '' : k === 5 ? 'ов' : 'а'}, ${COLN(c)}`, fb[k], 'по чертежу'); }
+        for (const k of [1, 2, 3, 4, 5]) { if (!(fb[k] > 0)) continue; for (const [kk, n] of frameSplit(F, k)) { const c = F.avail[kk].includes(frCol) ? frCol : F.avail[kk][0]; add(room, F.base + kk + c, `${F.n} на ${kk} пост${kk === 1 ? '' : kk === 5 ? 'ов' : 'а'}, ${COLN(c)}`, fb[k] * n, kk === k ? 'по чертежу' : `вместо рамки на ${k} пост${k === 5 ? 'ов' : 'а'}`); } if (!F.avail[k].length) warn.push(`${room}: ${F.n.toLowerCase()} на ${k} пост${k === 5 ? 'ов' : 'а'} нет в прайсе — взяты рамки меньшего размера`); }
         if (used !== posts) warn.push(`${room}: постов в рамках ${used}, изделий ${posts} — проверьте рамки`);
         continue;
       }
       let left = posts;
-      if (blk >= 2) { const nb = Math.floor(posts / blk); if (nb && F.avail[blk].includes(frCol)) { add(room, F.base + blk + frCol, `${F.n} на ${blk} поста, ${COLN(frCol)}`, nb, `${blk}-постовые блоки`); left -= nb * blk; } }
+      if (blk >= 2) { const nb = Math.floor(posts / blk); if (nb && (F.avail[blk] || []).includes(frCol)) { add(room, F.base + blk + frCol, `${F.n} на ${blk} поста, ${COLN(frCol)}`, nb, `${blk}-постовые блоки`); left -= nb * blk; } }
       if (left > 0 && F.avail['1'].includes(frCol)) add(room, F.base + '1' + frCol, `${F.n} на 1 пост, ${COLN(frCol)}`, left, 'одиночные');
     }
     if (rooms.size && [...rooms.keys()].some(r => !framesBy[r])) warn.push('Группировка рамок условная: на сколько постов каждая рамка — по развёрткам стен проекта; поправьте количество 1/2/3-постовых рамок в КП.');
@@ -198,10 +210,12 @@
   $('#vGo').onclick = () => {
     const { res, warn } = build(); out = res;
     if (!res.length) { $('#vOut').innerHTML = `<div class="card">${MTUI.warnHTML(warn.length ? warn : ['Нет строк для подбора.'])}</div>`; return; }
-    let room = null, h = '<div class="card"><h3>Спецификация Voltum по помещениям</h3><div class="scroll"><table class="t"><tr><th>Помещение</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th>Примечание</th></tr>';
-    res.sort((a, b) => a.room.localeCompare(b.room, 'ru')).forEach(r => { h += `<tr><td>${r.room !== room ? esc(room = r.room) : ''}</td><td>${esc(r.a)}</td><td>${esc(r.n)}</td><td class="num">${r.qty}</td><td class="mute">${esc(r.note)}</td></tr>`; });
+    res.forEach(r => { r.p = price(r.a); r.sum = r.p ? r.p * r.qty : null; const st = soonOf(r.a); if (st) r.note = (r.note ? r.note + '; ' : '') + st.toLowerCase(); });
+    const fmt = v => v == null ? '—' : Math.round(v).toLocaleString('ru-RU');
+    let room = null, h = '<div class="card"><h3>Спецификация Voltum по помещениям</h3><div class="scroll"><table class="t"><tr><th>Помещение</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">Цена, ₽</th><th class="num">Сумма, ₽</th><th>Примечание</th></tr>';
+    res.sort((a, b) => a.room.localeCompare(b.room, 'ru')).forEach(r => { h += `<tr><td>${r.room !== room ? esc(room = r.room) : ''}</td><td>${esc(r.a)}</td><td>${esc(r.n)}</td><td class="num">${r.qty}</td><td class="num">${fmt(r.p)}</td><td class="num">${fmt(r.sum)}</td><td class="mute">${esc(r.note)}</td></tr>`; });
     const total = res.reduce((t, r) => t + r.qty, 0);
-    h += `</table></div><p class="mute">Позиций: ${res.length}, изделий: ${total}. Цены Voltum в прайс-листе комплектатора нет — уточняйте РРЦ у Voltum.</p>${warn.length ? MTUI.warnHTML(warn) : ''}
+    h += `</table></div><p>Позиций: ${res.length}, изделий: ${total}. <b>Итого по РРЦ: ${fmt(res.reduce((t, r) => t + (r.sum || 0), 0))} ₽</b>${res.some(r => !r.p) ? ' <span class="mute">(без позиций «скоро в продаже» — цена не объявлена)</span>' : ''} <span class="mute">${esc(V.priceDate || '')}</span></p>${warn.length ? MTUI.warnHTML(warn) : ''}
       <div class="row"><button class="b" id="vToKp">Добавить в КП</button><button class="b ghost" id="vXlsx">Excel</button></div></div>`;
     $('#vOut').innerHTML = h;
     $('#vToKp').onclick = () => {
@@ -210,7 +224,7 @@
       else MTUI.kp.add(kr);
       $('#vToKp').textContent = `В КП: ${kr.length} поз.`; if (MTUI.toast) MTUI.toast('ЭУИ Voltum добавлены в КП');
     };
-    $('#vXlsx').onclick = async () => { const aoa = [['Помещение', 'Артикул', 'Наименование', 'Кол-во', 'Примечание'], ...res.map(r => [r.room, r.a, r.n, r.qty, r.note])];
+    $('#vXlsx').onclick = async () => { const aoa = [['Помещение', 'Артикул', 'Наименование', 'Кол-во', 'Цена РРЦ, ₽', 'Сумма, ₽', 'Примечание'], ...res.map(r => [r.room, r.a, r.n, r.qty, r.p || '', r.sum || '', r.note]), ['', '', 'Итого', '', '', res.reduce((t, r) => t + (r.sum || 0), 0), '']];
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Voltum'); const fn = 'ЭУИ Voltum.xlsx';
       if (await MTUI.saveFile(fn, new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })]))) return; XLSX.writeFile(wb, fn); };
   };
@@ -226,7 +240,7 @@
       if (it.mech) L.push({ a: it.mech, n: `Voltum · механизм: ${it.n}` }); if (it.led) L.push({ a: it.led, n: `Voltum · модуль подсветки (${it.n})` });
     }
     for (const f of Object.values(V.frames)) for (const [g, cols] of Object.entries(f.avail)) cols.forEach(c => L.push({ a: f.base + g + c, n: `Voltum · ${f.n} на ${g} пост${g === '1' ? '' : g === '5' ? 'ов' : 'а'}, ${C(c)}` }));
-    MT.addItems(L.map(x => Object.assign(x, { g: 'Voltum', c: 'ЭУИ', p: 0 })));
+    MT.addItems(L.map(x => Object.assign(x, { g: 'Voltum', c: 'ЭУИ', p: (V.prices && V.prices[x.a]) || 0 })));   // имена/цены, если каталог ещё без раздела Voltum (позиции каталога не перезаписываются)
     const k = MTUI.kp.get(); if (k.rows.some(r => /^VL/.test(r.a))) MTUI.kp.set(k.rows, k.title);
   }).catch(e => { el.innerHTML = '<div class="card">Каталог Voltum не загрузился: ' + esc(e.message) + '</div>'; });
   window.VOLTUM = { parseText, mapType, get rows() { return rows; }, get catalog() { return V; }, get frames() { return framesBy; }, setRows, build: () => build() };

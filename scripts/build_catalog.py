@@ -84,5 +84,12 @@ EXTRA = [{"a": "C038WL-L3B3K1", "g": "Decor", "n": "Настенный свет�
 for e in EXTRA:
     if not any(x['a'] == e['a'] for x in d): d.append(dict(e))
 dst=sys.argv[2] if len(sys.argv)>2 else 'data/catalog.json'
+# ЭУИ Voltum: свой прайс РРЦ (scripts/voltum_price.py); нет файла в папке — раздел берётся из прежнего каталога
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+vf=glob.glob(U+'*Voltum*.xlsx')
+if vf:
+    import voltum_price; d=[x for x in d if x.get('g')!='Voltum']+voltum_price.items(vf[0])
+elif os.path.exists(dst):
+    d=[x for x in d if x.get('g')!='Voltum']+[x for x in json.load(open(dst)) if x.get('g')=='Voltum']
 json.dump(d,open(dst,'w'),ensure_ascii=False,separators=(',',':'))
 print('saved',dst,len(d))
