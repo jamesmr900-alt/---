@@ -14,7 +14,7 @@
   document.head.appendChild(css);
   const btn = document.createElement('button'); btn.className = 'bd-btn'; btn.id = 'barsikBtn'; btn.innerHTML = '<i>🐱</i>Барсик — спросить'; btn.title = 'Ассистент с ИИ: подскажет, покажет, поправит подбор на этой странице';
   const box = document.createElement('div'); box.className = 'bd'; box.id = 'barsikDock'; box.hidden = true;
-  box.innerHTML = `<div class="bd-rs" title="Потяните, чтобы изменить размер"></div><div class="bd-h"><span>🐱</span><b>Барсик · помощник</b><button data-a="full" title="Перейти на полную страницу ассистента">⤢</button><button data-a="min" title="Свернуть">—</button></div>`;
+  box.innerHTML = `<div class="bd-rs" title="Потяните, чтобы изменить размер"></div><div class="bd-h"><span>🐱</span><b>Барсик · помощник</b><button data-a="bug" title="Сообщить об ошибке (без ИИ — жалоба сохранится в базу и будет разобрана)">⚑</button><button data-a="full" title="Перейти на полную страницу ассистента">⤢</button><button data-a="min" title="Свернуть">—</button></div>`;
   document.body.append(btn, box);
   let frame = null;
   function size() { box.style.width = Math.min(st.w, innerWidth - 24) + 'px'; box.style.height = Math.min(st.h, innerHeight - 24) + 'px'; }
@@ -26,6 +26,7 @@
   function close() { box.hidden = true; btn.hidden = false; st.open = false; save(); }
   btn.onclick = open;
   box.querySelector('[data-a=min]').onclick = close;
+  box.querySelector('[data-a=bug]').onclick = () => window.FEEDBACK && FEEDBACK.openForm();
   box.querySelector('[data-a=full]').onclick = () => { location.href = 'index.html'; };
   // размер — за левый верхний угол
   box.querySelector('.bd-rs').onpointerdown = e => {

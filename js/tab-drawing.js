@@ -224,6 +224,44 @@
     const keep = list.filter(d => { const s = st.samples[d.ti]; if (!s || s.mark || d.mark || d.manual) return true; if (s._tf == null) s._tf = textFrac(s.bb); return s._tf >= 0.12 || textFrac(d) < 0.3; });
     st.textDropped = (st.textDropped || 0) + list.length - keep.length; return keep;
   }
+  /* ---------- обучение на правках: «✕ значок» = не значок, «＋ значок» / «⊕ ещё образец» = значок ----------
+     Примеры уходят в общую базу только после «→ ЭУИ Voltum» / «→ КП Maytoni» (пользователя устроил результат), случайные щелчки до этого не учитываются. */
+  function patchVec(b) {   // рисунок в рамке значка 16×16, без яркости и контраста (нормирован), целые ×1000
+    const g = st.ink.g, W = st.ink.w, H = st.ink.h, N = 16, m = 2, x0 = b.x - m, y0 = b.y - m, bw = b.w + 2 * m, bh = b.h + 2 * m, v = new Array(N * N).fill(0);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let sm = 0, n = 0; const xa = Math.floor(x0 + i * bw / N), xb = Math.max(xa + 1, Math.floor(x0 + (i + 1) * bw / N)), ya = Math.floor(y0 + j * bh / N), yb = Math.max(ya + 1, Math.floor(y0 + (j + 1) * bh / N));
+      for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; sm += g[y * W + x] || 0; n++; } v[j * N + i] = n ? sm / n : 0; }
+    const mu = v.reduce((a, b) => a + b, 0) / v.length; let q = 0; for (let k = 0; k < v.length; k++) { v[k] -= mu; q += v[k] * v[k]; } q = Math.sqrt(q);
+    return q < 1e-3 ? null : v.map(x => Math.round(x / q * 1000));
+  }
+  /** Насколько найденное похоже на свой образец из легенды (для модулей в рамках — на модуль образца). */
+  function likeSample(d, q, v) {
+    let b = q.bb; if (d.mod && window.SYM && SYM.moduleOf) { const m = SYM.moduleOf(st.ink, q.bb); if (m) b = { x: m.x0, y: m.y0, w: m.x1 - m.x0 + 1, h: m.y1 - m.y0 + 1 }; }
+    const u = q._pv && q._pvB === b.x + ',' + b.y ? q._pv : (q._pv = patchVec(b), q._pvB = b.x + ',' + b.y, q._pv); if (!u || !v) return 0;
+    let t = 0; for (let i = 0; i < 256; i++) t += u[i] * v[i]; return t / 1e6;
+  }
+  function commitLearn(kind) {
+    if (st.dwg || !window.FEEDBACK || !st.ink) return;
+    st.learnSent = st.learnSent || new Set(); const items = [];
+    const push = (b, smp, pos) => { if (!smp || smp.kind !== kind || smp.mark || !b) return; const k = `${pos}|${Math.round(b.x)}|${Math.round(b.y)}`; if (st.learnSent.has(k)) return; const v = patchVec(b); if (!v) return;
+      // удалили настоящий значок (не нужен в КП) — это не пример «не значок»
+      if (!pos && likeSample(b, smp, v) > 0.8) return; st.learnSent.add(k); items.push({ v, w: Math.round(b.w), h: Math.round(b.h), pos, lbl: smp.label.slice(0, 80), sk: kind }); };
+    (st.rejected || []).forEach(d => push(d, st.samples[d.ti], 0));
+    st.dets.filter(d => d.manual).forEach(d => push(d, st.samples[d.ti], 1));
+    st.samples.forEach(q => (q.extra || []).forEach(e => push(e.bb, q, 1)));
+    if (items.length) FEEDBACK.learn(items.slice(0, 300), { f: st.fileName, pg: st.page }).then(n => { if (n && MTUI.toast) MTUI.toast(`Ваши правки на чертеже сохранены как примеры: ${n}`); }).catch(() => { });
+  }
+  /** Найденное, похожее на то, что пользователи уже удаляли («не значок») хотя бы в 2 разных проектах, и не похожее на подтверждённые значки, — убрать. */
+  function dropLearned(list) {
+    const EX = window.FEEDBACK && FEEDBACK.loaded; if (st.dwg || !EX || !EX.length) return list;
+    const dot = (a, b) => { let t = 0; for (let i = 0; i < 256; i++) t += a[i] * b[i]; return t / 1e6; }, near = (e, d) => { const r = Math.max(e.w, e.h) / Math.max(d.w, d.h, 1); return r > 0.7 && r < 1.43; };
+    const keep = list.filter(d => { const q = st.samples[d.ti]; if (!q || q.mark || d.mark || d.manual) return true;
+      const N = EX.filter(e => !e.pos && e.sk === q.kind && near(e, d)); if (N.length < 2) return true; const v = patchVec(d); if (!v) return true;
+      const files = new Set(); for (const e of N) if (dot(v, e.v) > 0.9) files.add(e.f || '?'); if (files.size < 2) return true;
+      if (likeSample(d, q, v) > 0.8) return true;   // очень похож на значок из легенды проекта — оставляем
+      for (const e of EX) if (e.pos && e.sk === q.kind && near(e, d) && dot(v, e.v) > 0.9) return true;
+      return false; });
+    st.learnDropped = (st.learnDropped || 0) + list.length - keep.length; return keep;
+  }
   const inBox = (b, R) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx >= R.x0 && cx <= R.x1 && cy >= R.y0 && cy <= R.y1; };
   /** Марка внутри прямоугольника (ячейка «Марка» легенды или обведённый образец). */
   function markIn(R) {
@@ -363,7 +401,7 @@
     if (st.mode === 'eui' && euiAct.length) { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, euiAct.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
       if (!append) st.modScheme = mf.handled.length ? mf.size : 0;
       if (mf.handled.length) { const h = new Set(mf.handled.map(k => euiAct[k])); modF = mf.found.map(d => Object.assign(d, { ti: euiAct[d.ti].i, grp: 'mod' })); act = act.filter(o => !h.has(o)); } }
-    if (!act.length) { const found0 = dropText(modF); if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
+    if (!act.length) { const found0 = dropLearned(dropText(modF)); if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
     const k = byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1;
     if (SYM.cfg.rescale !== false && Math.abs(k - 1) > 0.08 && k > 0.3 && k < 3) {
@@ -411,7 +449,7 @@
     found.sort((a, b) => (b.c || 0) - (a.c || 0)); { const keep = []; for (const d of found) if (!keep.some(o => near(o, d))) keep.push(d); found = keep; }
     const allS = st.samples.flatMap(s => [s.bb, ...(s.extra || []).map(e => e.bb)]);
     found = found.filter(d => !(st.exclude || []).some(e => d.x + d.w / 2 > e.x0 && d.x + d.w / 2 < e.x1 && d.y + d.h / 2 > e.y0 && d.y + d.h / 2 < e.y1)).filter(d => !st.samples.some(s => d.x < s.bb.x + s.bb.w && d.x + d.w > s.bb.x && d.y < s.bb.y + s.bb.h && d.y + d.h > s.bb.y));
-    found = dropText(found);
+    found = dropLearned(dropText(found));
     if (!append) { st.dets = st.dets.filter(d => (d.vec && st.samples[d.ti] && st.samples[d.ti].vec) || d.mark).concat(found.filter(d => !st.samples[d.ti] || !st.samples[d.ti].vec)); st.rejected = []; }
     else { // добавить только новое: не там, где уже есть значок, и не там, где значок удалён вручную
       found = found.filter(d => !st.dets.some(o => near(o, d)) && !(st.rejected || []).some(o => near(o, d)));
@@ -432,9 +470,9 @@
     if (!act.length && nm) { setMsg(`Найдено по маркам (подписям на плане): ${nm}. Сверьте с ведомостью справа.`); drawSamples(); draw(); drawGroups(); results(); return; }
     if (!act.length) { setMsg(st.samples.some(s => s.vec) ? 'Все позиции посчитаны по объектам DWG. Чтобы искать по картинке — обведите значок инструментом «▭ образец».' : 'Нет образцов для поиска.'); return; }
     $('#dFind').disabled = true; prog('Ищу значки… 0%');
-    st.textDropped = 0;
+    st.textDropped = 0; st.learnDropped = 0; if (window.FEEDBACK) { try { await Promise.race([FEEDBACK.examples(), new Promise(r => setTimeout(r, 5000))]); } catch (e) { } }
     try { await runFind(act, false); st.samples.forEach(s => (s.extra || []).forEach(e => { e.used = true; }));
-      setMsg(`Найдено значков: ${st.dets.length}.${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
+      setMsg(`Найдено значков: ${st.dets.length}.${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''}${st.learnDropped ? ` Отброшено по правкам пользователей (такое удаляли в других проектах): ${st.learnDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
     } catch (err) { setMsg('Поиск не удался: ' + err.message); }
     prog(''); $('#dFind').disabled = false; drawSamples(); draw(); drawGroups(); results();
   };
@@ -661,7 +699,7 @@
       const list = [];
       for (const r of rooms) act.filter(o => o.s.kind === 'eui').forEach(o => { const n = finalN(r, o.i, (c[r] || {})[o.i] || 0); if (n > 0) list.push({ room: r, type: o.s.label, qty: n, id: o.s.vid || '' }); });
       const frames = {}; for (const r of rooms) frames[r] = st.frameMan[r] || fr[r] || null;
-      VOLTUM.setRows(list, frames); showTab('eui'); MTUI.toast && MTUI.toast('Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
+      commitLearn('eui'); VOLTUM.setRows(list, frames); showTab('eui'); MTUI.toast && MTUI.toast('Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
     };
     const toP = add => {
       const rr = [], rws = [];
@@ -674,7 +712,7 @@
       else PROJECT.set(rr, rws, 'по чертежу');
       MTUI.toast && MTUI.toast('Проект и КП обновлены по чертежу');
     };
-    const tk = $('#dToK'); if (tk) tk.onclick = () => {
+    const tk = $('#dToK'); if (tk) tk.onclick = () => { commitLearn('light');
       const L = act.filter(o => o.s.kind === 'light'), cnt = {};
       for (const r of rooms) L.forEach((o, j) => { const n = finalN(r, o.i, (c[r] || {})[o.i] || 0); if (n > 0) (cnt[r] = cnt[r] || {})[j] = n; });
       KPM.setFromDrawing(L.map(o => ({ label: o.s.label, a: o.s.a, why: o.s.why, manual: o.s.manualA, lamp: o.s.lamp })), cnt, rooms.map(r => { const R = st.rooms.find(x => x.name === r); return { name: r, S: R && R.S ? R.S : '' }; }));
