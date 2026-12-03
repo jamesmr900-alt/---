@@ -27,6 +27,7 @@
       <button class="b ghost sm" data-tool="frame" title="Обведите рамкой значки ЭУИ, которые стоят в одной рамке (или один значок): рамка пересчитается на нужное число постов, прежние рамки этих значков уберутся">▣ рамка ЭУИ</button>
       <button class="b ghost sm" data-tool="add" title="Щелчок — добавить значок выбранного образца (если не нашёлся)">＋ значок</button>
       <button class="b ghost sm" data-tool="del" title="Щелчок по найденному значку — удалить (ложное срабатывание)">✕ значок</button>
+      <button class="b ghost sm" data-tool="retype" title="Щелчок по найденному значку — перенести его в позицию, выбранную в списке образцов">⇄ тип</button>
       <button class="b ghost sm" data-tool="room" title="Щелчок — поставить метку выбранного помещения">⌖ помещение</button>
       <button class="b ghost sm" data-tool="poly" title="Границы выбранного помещения замкнутой линией: щелчки по углам, замкнуть — щелчок по первой точке, двойной щелчок или Enter; Esc — отмена. Всё внутри относится к этому помещению, у соседних эта часть вычитается">▱ границы линией</button>
       <button class="b ghost sm" data-tool="rbox" title="Границы выбранного помещения прямоугольной областью">▭ границы областью</button>
@@ -45,6 +46,7 @@
       <span class="mute" style="font-size:12px">Колесо — масштаб, перетаскивание — сдвиг; Esc — выйти.</span>
       <span style="flex:1"></span><button class="b sm" id="dFullX">✕ свернуть</button>
     </div>
+    <div id="dNext" class="drw-next" hidden></div>
     <div class="drw-grid" style="display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px">
       <div class="drw-pane2" style="position:relative" hidden><canvas id="dCv2" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;touch-action:none"></canvas><div class="mute" id="dCv2T" style="position:absolute;left:8px;top:6px;background:rgba(255,255,255,.9);padding:2px 6px;border-radius:6px;font-size:12px"></div></div>
       <div style="position:relative" class="drw-main"><canvas id="dCv" style="width:100%;height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:grab;touch-action:none"></canvas>
@@ -154,6 +156,10 @@
     const lg = SYM.legendRows(st.items, pi.W);
     st.frameLbl = SYM.frameLabels(st.items);
     st.panelX = lg.panelX;
+    { // режим листа — по строкам легенды («План освещения с привязкой к выключателям» с легендой из одних выключателей — это ЭУИ, и наоборот)
+      const E = /розет|выключ|переключ|рамк|терморег|диммер|датчик|RJ|HDMI|USB/i, L = /светил|люстр|бра\b|подвес|спот|трек|лент|прожект|лампа/i;
+      const ne = lg.rows.filter(r => E.test(r.label) && !L.test(r.label)).length, nl = lg.rows.filter(r => L.test(r.label) && !E.test(r.label)).length;
+      const m = ne >= 2 && ne > nl * 2 ? 'eui' : nl >= 2 && nl > ne * 2 ? 'light' : st.mode; if (m !== st.mode) { st.mode = m; $('#dMode').value = m; } }
     for (const r of lg.rows) {
       const icon0 = Object.assign({}, r.icon);
       // высота ячейки — по линиям таблицы над и под подписью (строки бывают в 2–3 строки текста)
@@ -168,7 +174,9 @@
       if (bb.x <= Math.max(r.icon.x0, icon0.x0) + 2) { const wi = Object.assign({}, r.icon, { x0: r.icon.x0 - r.h * 2 }), bw = SYM.cropIcon(st.ink, wi); if (bw && bw.w > bb.w) bb = bw; }   // из двух вариантов ячейки — более точный (меньший)
       if (r.cable && Math.abs(bb.w - bb.h) > 0.15 * Math.max(bb.w, bb.h)) continue;   // кабель-канал линией (не модулем в рамке) — не значок
       if (r.label.length > 90 || /^\d+\.\s/.test(r.label) || /^(примечани|конфигурац|рассматривать)/i.test(r.label)) continue;   // примечания под таблицей — не позиции
-      const m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
+      let m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
+      // колонка «Марка» левее значка (таблица «Марка | Обозначение | Изображение | Описание»): марка вида «Р-1», «В-3» — с цифрой
+      if (!m) { const m2 = markIn({ x0: r.x - st.cv.width * 0.2, x1: r.x - 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) }); if (m2 && /^[A-Za-zА-ЯЁа-яё]{1,3}\s*[-.]\s*\d{1,2}[а-яa-z]?$/.test(m2.s.trim()) && !/^[РP]\s*-\s*0\d$/i.test(m2.s.trim())) m = m2; }   // «Р-0N» — подпись рамки, не марка   // буквы + номер («Р-1», «В.3»), не номер строки «1.»
       if (st.mode === 'eui' && !m) squareTrim(bb);   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
       const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
       // лист ЭУИ: LED-лента в легенде — это линия, а не значок: не искать (галочку можно включить)
@@ -179,6 +187,8 @@
     }
     // если почти все позиции — с марками, строки без марки (хвосты таблицы) не считать
     { const wm = st.samples.filter(q => q.mark).length; if (wm >= 3 && wm >= st.samples.length * 0.7) st.samples = st.samples.filter(q => q.mark); }
+    // марки позиций вида «Р-1», «Р-3» (розетки) — не подписи рамок «Р-0N»
+    if (st.samples.some(q => q.mark && /^[РP]\s*-\s*\d$/.test(q.mark))) st.frameLbl = [];
     if (st.dwg) dwgSamples();
     // область поиска: план без правой панели и без примечаний внизу
     const notes = st.items.find(i => /^Примечани/i.test(i.s) && (!st.panelX || i.x < st.panelX * 0.6) && i.y > st.cv.height * 0.55);
@@ -189,7 +199,10 @@
       const ys = lg.rows.map(r => r.icon.y1).concat(lg.rows.map(r => r.y + r.h)), bottom = ys.length ? Math.max(...ys) + lg.head.h * 3 : st.cv.height;
       const right = Math.max(lg.head.x + lg.head.w, lg.qh ? lg.qh.x + lg.qh.w : 0, ...lg.rows.map(r => r.icon.x1), ...lg.rows.map(r => r.x + r.h * 12)) + lg.head.h * 3;
       st.exclude.push({ x0: st.panelX, y0: lg.head.y - lg.head.h * 1.5, x1: Math.min(st.cv.width, right), y1: Math.min(st.cv.height, bottom) }); }
-    st.region = { x0: 0, y0: 0, x1: st.cv.width, y1: notes ? notes.y - notes.h * 1.5 : st.cv.height };
+    // примечания справа от плана (план ниже их уровня продолжается слева) — исключить только их угол, а не всю полосу листа
+    const notesRight = notes && notes.x > st.cv.width * 0.45;
+    if (notesRight) st.exclude.push({ x0: notes.x - notes.h, y0: notes.y - notes.h, x1: st.cv.width, y1: st.cv.height });
+    st.region = { x0: 0, y0: 0, x1: st.cv.width, y1: notes && !notesRight ? notes.y - notes.h * 1.5 : st.cv.height };
     $('#dWork').hidden = false; fit(); drawSamples(); draw();
     await autoRooms();
     if (st.dwg) { drawGroups(); results(); const v = st.samples.filter(s => s.vec), n = st.dets.filter(d => d.vec).length;
@@ -197,6 +210,7 @@
         : v.length ? `DWG: типов значков (блоков) ${v.length}${st.dwgInfo.samples.some(s => s.inLegend) ? ' из условных обозначений' : ''}, найдено ${n}. Лишние типы снимите галочкой, подпись и модель поправьте справа. Значки, нарисованные без блоков, ищутся как в PDF: «▭ образец» → «Найти значки».`
         : `DWG: блоков-значков не найдено. Обведите значок инструментом «▭ образец» и нажмите «Найти значки» — поиск по картинке, как в PDF.`); return; }
     if (!st.samples.length) { setMsg(`Лист ${st.page}: условные обозначения (легенда) не распознаны, помещений — ${st.rooms.length}. Обведите по одному значку каждого вида инструментом «▭ образец» и нажмите «Найти значки». Если легенда на листе есть — сообщите об ошибке (⚑ Ошибка?) и пришлите этот PDF разработчику.`); return; }
+    // режим листа — по легенде: «План освещения с привязкой к выключателям» с легендой из одних выключателей — это ЭУИ (и наоборот)
     setMsg(`Лист ${st.page}: образцов из таблицы — ${st.samples.length}${lg.rows.length > st.samples.length ? ` (из ${lg.rows.length} строк)` : ''}, помещений — ${st.rooms.length}. Проверьте образцы и нажмите «Найти значки». Если значок не взялся — инструмент «образец».`);
   };
   /** Значки из объектов DWG: блоки или индексы DIALux. Совпавший с образцом из легенды блок получает его подпись. */
@@ -223,7 +237,9 @@
   function classify(s, keepA) {
     if (s.frame) { s.kind = 'frame'; s.vid = ''; return; }
     const eui = window.KPM ? KPM.EUI_RX.test(s.label) : /розет|выключ|переключ/i.test(s.label), m = window.VOLTUM ? VOLTUM.mapType(s.label) : {};
-    if (eui || (st.mode === 'eui' && !/светил|люстр|бра|подвес|спот|трек/i.test(s.label))) { s.kind = 'eui'; s.vid = m.id || ''; s.a = ''; }
+    if (eui || (st.mode === 'eui' && !/светил|люстр|бра|подвес|спот|трек/i.test(s.label))) { s.kind = 'eui'; s.vid = m.id || ''; s.a = '';
+      // составная позиция («розетка двойная, интернет, HDMI»): несколько изделий в одной рамке, постов = изделий
+      s.comp = window.VOLTUM && VOLTUM.expand ? VOLTUM.expand(s.label) : null; s.compVid = s.vid; s.posts = s.comp ? s.comp.reduce((a, c) => a + c.k, 0) : 1; }
     else { s.kind = 'light'; s.vid = ''; if (!keepA || !s.a) { const r = window.KPM ? KPM.suggest(s.label) : { a: '', why: '' }; s.a = r.a; s.why = r.why; s.alts = r.alts; } }
   }
   /** Значок в квадратной рамке с пометкой сверху (клавиша, дуга розетки): оставить квадрат — верхний край квадрата = первая сверху длинная горизонталь. */
@@ -342,6 +358,11 @@
       const score = nums.size / tab.length - generic * 0.6; if (!best || score > best.score) best = { score, tab, nums, n: p.n };
       if (score > 0.8) break;
     }
+    // экспликации нет или по ней не нашлись номера на плане, а помещения подписаны на самом плане («Кухня-гостиная», «Мастер-спальня») — взять подписи
+    { const RXL = /^(кухн|гостин|спальн|санузел|с\/у|ванн|прихож|холл|коридор|кабинет|детск|гардероб|кладов|постироч|прачеч|лоджи|балкон|террас|котельн|тамбур|лестни|столов|зал\b|офис|переговор|ресепшн|кафе|магазин|торгов|склад|туалет|wc\b|душев|бассейн|сауна|техн|служеб|комната|помещени|мастер)/i, seen = {}, lab = [];
+      for (const t of st.items) { if (!RXL.test(t.s) || t.s.length > 40 || /^(план|экспликац|ведомост|развертк)/i.test(t.s)) continue; if ((st.exclude || []).some(e => t.x > e.x0 && t.x < e.x1 && t.y > e.y0 && t.y < e.y1)) continue;
+        if (st.panelX && t.x > st.panelX) continue; const nm = t.s.replace(/\s+/g, ' ').replace(/[.,:;]$/, ''); seen[nm] = (seen[nm] || 0) + 1; lab.push({ name: seen[nm] > 1 ? `${nm} ${seen[nm]}` : nm, S: null, x: t.x + t.w / 2, y: t.y - t.h / 2 }); }
+      if (lab.length >= 3 && (!best || best.nums.size < lab.length * 0.6)) { const byN = best ? new Map(best.tab.map(r => [String(r.name).toLowerCase(), r.S])) : new Map(); lab.forEach(r => { r.S = byN.get(r.name.toLowerCase()) || null; }); st.rooms = lab; st.roomSrc = st.page; rebuildZones(); drawRooms(); draw(); return; } }
     if (best) { const cnt = {}; best.tab.forEach(r => { cnt[r.name] = (cnt[r.name] || 0) + 1; });
       best.tab.forEach(r => { const p = best.nums.get(r.no); st.rooms.push({ name: cnt[r.name] > 1 ? `${r.name} (пом. ${r.no})` : r.name, S: r.S, no: r.no, x: p ? p.x : null, y: p ? p.y : null }); }); }
     st.roomSrc = best ? best.n : null;
@@ -443,6 +464,10 @@
     if (st.mode === 'eui' && euiAct.length) { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, euiAct.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
       if (!append) st.modScheme = mf.handled.length ? mf.size : 0;
       if (mf.handled.length) { const h = new Set(mf.handled.map(k => euiAct[k])); modF = mf.found.map(d => Object.assign(d, { ti: euiAct[d.ti].i, grp: 'mod' })); act = act.filter(o => !h.has(o)); } }
+    // ЭУИ «плашками»: маленькие квадраты со светлой цветной заливкой и рисунком внутри (на плане мельче легенды, столбиком)
+    if (st.mode === 'eui' && !modF.length) { const eA = act.filter(o => { const q = st.samples[o.i]; return q && q.kind === 'eui'; });
+      if (eA.length >= 2) { const bf = SYM.findBadges(st.rgb, st.cv.width, st.cv.height, eA.map(o => o.s), st.region, st.exclude);
+        if (bf.handled.length) { const h = new Set(bf.handled.map(k => eA[k])); modF = bf.found.map(d => Object.assign(d, { ti: eA[d.ti].i, grp: 'badge' })); act = act.filter(o => !h.has(o)); } } }
     if (!act.length) { const found0 = dropLearned(dropText(modF)); if (!append) { st.dets = st.dets.filter(d => d.mark).concat(found0); st.rejected = []; } else { const f = found0.filter(d => !st.dets.some(o => near(o, d))); f.forEach(d => { d.added = true; }); st.dets.push(...f); } assignRooms(); return found0.length; }
     let byC = SYM.findByColor(st.rgb, st.cv.width, st.cv.height, st.ink, act.map(o => o.s), st.region);
     const k = byC.size && byC.tplSize ? (byC.size + 2) / (byC.tplSize + 2) : 1;
@@ -524,7 +549,13 @@
     let act = tplsOf(s, i, true); const onlyNew = act.length > 0; if (!onlyNew) act = tplsOf(s, i);
     $('#dMore').disabled = true; prog('Ищу ещё… 0%');
     try { const before = st.dets.filter(d => d.ti === i && !d.off).length, n = await runFind(act, true); (s.extra || []).forEach(e => { e.used = true; });
-      setMsg(`«${s.label.slice(0, 40)}»: найдено ещё ${n} (было ${before}, стало ${before + n})${onlyNew ? ` — по ${act.length} доп. образц${act.length === 1 ? 'у' : 'ам'}` : ' — по всем образцам позиции'}. Новые отмечены точкой. Если остались пропущенные — ещё «⊕ ещё образец».`);
+      // ЭУИ: значок, обведённый на плане, находит все похожие квадраты — какой это вид (одно-/двухклавишный, проходной…), решает рисунок внутри по легенде
+      let moved = '';
+      if (st.mode === 'eui') { const eS = st.samples.map((q, k) => ({ q, k })).filter(o => o.q.kind === 'eui' && o.q.on && !o.q.mark), nd = st.dets.filter(d => d.added && d.ti === i && !d.manual);
+        if (eS.length >= 2 && nd.length) { const cl = SYM.findBadges(st.rgb, st.cv.width, st.cv.height, eS.map(o => o.q), null, null, nd); const mv = {};
+          nd.forEach((d, j) => { const c = cl[j]; if (c && eS[c.ti].k !== i) { d.ti = eS[c.ti].k; mv[d.ti] = (mv[d.ti] || 0) + 1; } });
+          const parts = Object.entries(mv).map(([k, v]) => `${v} — «${st.samples[k].label.slice(0, 30)}»`); if (parts.length) { moved = ` Разнесено по видам по рисунку внутри: ${parts.join(', ')}.`; assignRooms(); } } }
+      setMsg(`«${s.label.slice(0, 40)}»: найдено ещё ${n} (было ${before}, стало ${before + n})${onlyNew ? ` — по ${act.length} доп. образц${act.length === 1 ? 'у' : 'ам'}` : ' — по всем образцам позиции'}. Новые отмечены точкой.${moved} Если остались пропущенные — ещё «⊕ ещё образец».`);
     } catch (err) { setMsg('Поиск не удался: ' + err.message); }
     prog(''); $('#dMore').disabled = false; drawSamples(); draw(); drawGroups(); results();
   };
@@ -611,12 +642,12 @@
   const FCOL = { 1: '#7f8c8d', 2: '#16a085', 3: '#2980b9', 4: '#e67e22', 5: '#8e44ad' };
   /** Рамки ЭУИ на плане: цвет — по числу постов, ручные — сплошной линией потолще. */
   function drawFrames(ctx, lw, fs) {
-    for (const cl of frameClusters()) { const ds = cl.map(i => st.dets[i]), n = Math.min(5, ds.length + (cl.extra || 0)), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
+    for (const cl of frameClusters()) { const ds = cl.map(i => st.dets[i]), n = Math.min(5, postsOf(ds) + (cl.extra || 0)), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
       if (n < 2 && !cl.manual) continue;
       ctx.strokeStyle = FCOL[n]; ctx.lineWidth = lw * (cl.manual ? 2.2 : 1.4); if (!cl.manual) ctx.setLineDash([5 * lw, 3 * lw]); ctx.strokeRect(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8); ctx.setLineDash([]);
       ctx.font = `bold ${fs}px system-ui`; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#fff'; const t = ds.length + ' п.'; ctx.strokeText(t, x1 + 6, y0 + fs); ctx.fillStyle = FCOL[n]; ctx.fillText(t, x1 + 6, y0 + fs); }
   }
-  function setTool(t) { if (t !== 'poly') st.draft = null; st.tool = t; el.querySelectorAll('[data-tool]').forEach(b => b.className = 'b sm' + (b.dataset.tool === t ? '' : ' ghost')); cv.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
+  function setTool(t) { if (t !== 'poly') st.draft = null; st.tool = t; el.querySelectorAll('[data-tool]').forEach(b => b.className = 'b sm' + (b.dataset.tool === t ? '' : ' ghost')); cv.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; try { nextStep(); } catch (e) { } }
   el.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
   let drag = null;
   cv.addEventListener('wheel', e => { if (!st.cv) return; e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = e.deltaY < 0 ? 1.2 : 1 / 1.2;
@@ -650,6 +681,8 @@
     } else if (st.tool === 'frame' && d.rect && d.rect.w > 3 && d.rect.h > 3) { setFrame(d.rect);
     } else if (st.tool === 'region' && d.rect && d.rect.w > 20) { st.region = { x0: d.rect.x, y0: d.rect.y, x1: d.rect.x + d.rect.w, y1: d.rect.y + d.rect.h }; setTool('pan'); }
     else if (!d.moved && st.tool === 'add' && st.samples[st.selSample]) { const s = st.samples[st.selSample]; st.dets.push({ x: x - s.w / 2, y: y - s.h / 2, w: s.w, h: s.h, ti: st.selSample, c: 1, manual: true }); assignRooms(); drawSamples(); drawGroups(); results(); }
+    else if (!d.moved && st.tool === 'retype') { const i = st.dets.findIndex(o => x >= o.x - 3 && x <= o.x + o.w + 3 && y >= o.y - 3 && y <= o.y + o.h + 3), q = st.samples[st.selSample];
+      if (!q) setMsg('Сначала выберите в списке образцов позицию, в которую перенести значок.'); else if (i >= 0) { const was = st.samples[st.dets[i].ti]; st.dets[i].ti = st.selSample; st.dets[i].retyped = true; drawSamples(); drawGroups(); results(); setMsg(`Значок перенесён: «${(was ? was.label : '?').slice(0, 30)}» → «${q.label.slice(0, 30)}». Щёлкайте следующие или выберите другую позицию в списке.`); } }
     else if (!d.moved && st.tool === 'del') { const i = st.dets.findIndex(o => x >= o.x - 3 && x <= o.x + o.w + 3 && y >= o.y - 3 && y <= o.y + o.h + 3); if (i >= 0) { (st.rejected = st.rejected || []).push(st.dets[i]); st.dets.splice(i, 1); drawSamples(); drawGroups(); results(); } }
     else if (st.tool === 'rbox' && d.rect && d.rect.w > 10 && d.rect.h > 10) { const R = d.rect; setPoly([[R.x, R.y], [R.x + R.w, R.y], [R.x + R.w, R.y + R.h], [R.x, R.y + R.h]]); }
     else if (!d.moved && st.tool === 'poly') {
@@ -674,6 +707,8 @@
   }
   new ResizeObserver(() => draw()).observe(cv);
   /* ---------- результат ---------- */
+  /** Постов в рамке: модуль ЭУИ — 1 пост; значок/марка составной позиции («розетка двойная») — по числу изделий. */
+  const postsOf = ds => ds.reduce((a, d) => a + (d.mod ? 1 : ((st.samples[d.ti] || {}).posts || 1)), 0);
   function frameClusters() { const L = st.dets.filter(d => !d.off && st.samples[d.ti] && st.samples[d.ti].on && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid);
     // рамки, заданные вручную («▣ рамка ЭУИ»), — как есть; остальные значки — группы вплотную
     const man = new Map(), auto = []; L.forEach(d => { if (d.fg) { if (!man.has(d.fg)) man.set(d.fg, []); man.get(d.fg).push(st.dets.indexOf(d)); } else auto.push(d); });
@@ -688,7 +723,13 @@
       for (let t = 0; t <= 1; t += 0.1) { n += 4; k += on(m.x + t * m.w, m.y + 1) || on(m.x + t * m.w, m.y + 2); k += on(m.x + t * m.w, m.y + m.h - 2) || on(m.x + t * m.w, m.y + m.h - 1); k += on(m.x + 1, m.y + t * m.h) || on(m.x + 2, m.y + t * m.h); k += on(m.x + m.w - 2, m.y + t * m.h) || on(m.x + m.w - 1, m.y + t * m.h); }
       if (k / n > 0.75) virt.push(m); }
     const all = auto.concat(virt);
-    const out = SYM.frames(all).map(cl => { const r = cl.filter(i => !all[i].virt).map(i => st.dets.indexOf(all[i])); r.extra = cl.length - r.length; return r; }).filter(r => r.length); man.forEach(cl => { cl.manual = true; out.push(cl); }); return out; }
+    let out = SYM.frames(all).map(cl => { const r = cl.filter(i => !all[i].virt).map(i => st.dets.indexOf(all[i])); r.extra = cl.length - r.length; return r; }).filter(r => r.length);
+    // примечание на плане «выполнить в одной рамке» — группы значков (марок) у этой надписи — одна рамка
+    for (const t of (st.items || []).filter(i => /одн(ой|у)\s+рамк/i.test(i.s))) {
+      const R = { x0: t.x - t.h * 3, x1: t.x + Math.min(t.w || t.h * 4, t.h * 4), y0: t.y - t.h * 3.2, y1: t.y + t.h * 2.5 };
+      const hit = out.filter(cl => cl.some(i => { const d = st.dets[i], cx = d.x + d.w / 2, cy = d.y + d.h / 2; return cx > R.x0 && cx < R.x1 && cy > R.y0 && cy < R.y1; }));
+      if (hit.length > 1) { const m = [].concat(...hit); m.extra = hit.reduce((a, c) => a + (c.extra || 0), 0); out = out.filter(c => !hit.includes(c)); out.push(m); } }
+    man.forEach(cl => { cl.manual = true; out.push(cl); }); return out; }
   /** «▣ рамка ЭУИ»: все значки ЭУИ в прямоугольнике — одна рамка на столько постов, сколько значков. */
   function setFrame(R) {
     const ins = st.dets.filter(d => !d.off && st.samples[d.ti] && st.samples[d.ti].kind === 'eui' && st.samples[d.ti].vid && d.x + d.w / 2 >= R.x && d.x + d.w / 2 <= R.x + R.w && d.y + d.h / 2 >= R.y && d.y + d.h / 2 <= R.y + R.h);
@@ -709,7 +750,7 @@
   function frameCounts() {
     const f = {}, add = (r, n) => { f[r] = f[r] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; while (n > 0) { const k = Math.min(5, n); f[r][k]++; n -= k; } };
     const cls = frameClusters().map(cl => { const ds = cl.map(i => st.dets[i]), x0 = Math.min(...ds.map(d => d.x)), y0 = Math.min(...ds.map(d => d.y)), x1 = Math.max(...ds.map(d => d.x + d.w)), y1 = Math.max(...ds.map(d => d.y + d.h));
-      const rv = {}; ds.forEach(d => { const r = roomName(d.room); rv[r] = (rv[r] || 0) + 1; }); return { n: ds.length + (cl.extra || 0), x0, y0, x1, y1, room: Object.entries(rv).sort((a, b) => b[1] - a[1])[0][0], lbl: null, sz: Math.max(...ds.map(d => Math.max(d.w, d.h))), manual: !!cl.manual }; });
+      const rv = {}; ds.forEach(d => { const r = roomName(d.room); rv[r] = (rv[r] || 0) + 1; }); return { n: postsOf(ds) + (cl.extra || 0), x0, y0, x1, y1, room: Object.entries(rv).sort((a, b) => b[1] - a[1])[0][0], lbl: null, sz: Math.max(...ds.map(d => Math.max(d.w, d.h))), manual: !!cl.manual }; });
     st.frameDiag = [];
     if (st.frameLbl && st.frameLbl.length) {
       // каждой подписи — ближайшая группа значков (подписи стоят рядом с рамкой)
@@ -726,8 +767,53 @@
     cls.filter(c => !c.absorbed).forEach(c => { const n = c.lbl ? c.lbl.n : c.n; if (c.lbl && c.lbl.n !== c.n) st.frameDiag.push(`${c.room}: рамка Р-0${c.lbl.n}, найдено значков ${c.n}`); add(c.room, n); });
     return f;
   }
+
+  /* ---------- подсказки: что делает инструмент и когда его нажимать; строка «что дальше» ---------- */
+  const TIPS = {
+    pan: ['Просмотр', 'Двигать лист мышью, колесо — масштаб.', 'Когда: просто посмотреть или найти место на плане.'],
+    sample: ['Новый образец', 'Обведите рамкой ОДИН значок — в списке появится новая позиция, по ней будут искаться такие же значки.', 'Когда: легенда не распознана или нужной позиции в ней нет. Если на плане у значков подписи-марки (Р-1, В-2) — обведите подпись: найдутся все такие подписи.'],
+    more: ['Ещё образец той же позиции', 'Сначала выберите позицию в списке справа, потом обведите на плане пропущенный значок этого вида (повёрнутый, мельче, другого цвета).', 'Когда: часть значков позиции не нашлась. Потом нажмите «Найти ещё» — найденное раньше сохранится.'],
+    frame: ['Рамка ЭУИ', 'Обведите значки, которые стоят в одной рамке, — получится рамка на столько постов, сколько изделий внутри (двойная розетка = 2 поста).', 'Когда: рамка на плане посчитана неверно (у групп подпись «N п.»).'],
+    add: ['Добавить значок', 'Щелчок по плану — значок позиции, выбранной в списке, в этом месте.', 'Когда: пропущен одиночный значок, искать заново не нужно.'],
+    del: ['Удалить значок', 'Щелчок по найденному значку — убрать его (ложное срабатывание). Повторный поиск его не вернёт.', 'Когда: найдено лишнее — буква, мебель, другой знак.'],
+    retype: ['Сменить вид значка', 'Выберите позицию в списке, затем щёлкайте по найденным значкам — они перейдут в эту позицию.', 'Когда: значок найден, но не той позицией (обычная розетка вместо влагозащищённой, одноклавишный вместо проходного).'],
+    room: ['Метка помещения', 'Выберите помещение в списке и щёлкните внутри него на плане.', 'Когда: помещение не определилось или значки ушли в соседнее.'],
+    poly: ['Границы линией', 'Щелчки по углам помещения, замкнуть — щелчок по первой точке или Enter. Всё внутри — это помещение.', 'Когда: значки у проёма или в нише относятся не к тому помещению.'],
+    rbox: ['Границы областью', 'Обведите прямоугольник — всё внутри относится к выбранному помещению.', 'Когда: то же, что «границы линией», если помещение прямоугольное.'],
+    region: ['Область поиска', 'Обведите часть листа, где искать.', 'Когда: на листе несколько этажей или планов (нужен один), или поиск цепляет таблицы и штамп.'],
+    dFind: ['Найти значки', 'Поиск по ВСЕМ образцам заново: прежние результаты и удаления сбрасываются.', 'Когда: первый поиск, после смены области или образцов из легенды.'],
+    dMore: ['Найти ещё', 'Поиск только по новым образцам выбранной позиции; найденное раньше и ваши правки сохраняются.', 'Когда: после «⊕ ещё образец». Значки ЭУИ, найденные по образцу с плана, сами разносятся по видам по рисунку внутри.'],
+    dThr: ['Точность', 'Выше — меньше лишнего, но больше пропусков; ниже — наоборот.', 'Когда: много ложных — поднимите; много пропусков — опустите и снова «Найти значки».'],
+    dPdfOut: ['PDF с разметкой', 'Лист с отметками найденных значков, помещений и рамок — для проверки или согласования.', 'Когда: чтобы показать результат или сверить с проектировщиком.'],
+  };
+  { const tip = document.createElement('div'); tip.className = 'drw-tip'; tip.hidden = true; document.body.appendChild(tip);
+    const keyOf = b => b.dataset.tool || b.id;
+    el.querySelectorAll('#dWork [data-tool], #dFind, #dMore, #dThr, #dPdfOut').forEach(b => { const t = TIPS[keyOf(b)]; if (!t) return; b.removeAttribute('title');
+      b.addEventListener('mouseenter', () => { tip.innerHTML = `<b>${esc(t[0])}</b><div>${esc(t[1])}</div><div class="mute">${esc(t[2])}</div>`; tip.hidden = false; const r = b.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(innerWidth - 330, r.left)) + 'px'; tip.style.top = (r.bottom + 6) + 'px'; });
+      b.addEventListener('mouseleave', () => { tip.hidden = true; }); }); }
+  /** Что делать дальше: одна подсказка по текущему состоянию + подсветка нужной кнопки. */
+  function nextStep() {
+    const box = $('#dNext'); if (!box) return; el.querySelectorAll('.drw-go').forEach(b => b.classList.remove('drw-go'));
+    if (!st.cv) { box.hidden = true; return; }
+    const go = sel => { const b = typeof sel === 'string' ? el.querySelector(sel) || document.querySelector(sel) : sel; if (b) b.classList.add('drw-go'); };
+    const toolHelp = { sample: 'Обведите один значок рамкой — появится новая позиция.', more: 'Обведите пропущенный значок позиции, выбранной в списке; затем «Найти ещё».', frame: 'Обведите значки одной рамки — число постов пересчитается.', add: 'Щёлкните там, где пропущен значок выбранной позиции.', del: 'Щёлкните по лишнему значку.', retype: 'Выберите позицию в списке и щёлкайте по значкам, которые надо перенести в неё.', room: 'Щёлкните внутри помещения, выбранного в списке.', region: 'Обведите часть листа, где искать (нужный этаж/план), затем «Найти значки».' };
+    let t = '';
+    if (toolHelp[st.tool]) t = '✎ ' + toolHelp[st.tool];
+    else if (!st.samples.length) { t = 'Легенда не распознана: обведите по одному значку каждого вида — «▭ образец» (если у значков подписи-марки, обведите подпись), затем «Найти значки».'; go('[data-tool="sample"]'); }
+    else if (!st.dets.length) { const multi = st.titles && st.titles[st.page - 1] && /этаж/i.test(st.titles[st.page - 1].t || '');
+      t = `Проверьте образцы справа (лишние — снимите галочку) и нажмите «Найти значки».${multi || !st.region || st.region.x1 - st.region.x0 > st.cv.width * 0.8 ? ' Если на листе несколько этажей или планов — сначала «◫ область» вокруг нужного.' : ''}`; go('#dFind'); }
+    else { const short = [], over = [];
+      st.samples.forEach((q, i) => { if (!q.on || q.qty == null || q.vec) return; const n = st.dets.filter(d => d.ti === i && !d.off).length; if (n < q.qty) short.push([q, n]); else if (n > q.qty) over.push([q, n]); });
+      if (short.length) { const [q, n] = short[0]; t = `«${q.label.slice(0, 40)}»: найдено ${n} из ${q.qty}${short.length > 1 ? ` (и ещё ${short.length - 1} поз. с недобором)` : ''}. Выберите позицию в списке → «⊕ ещё образец» на пропущенном значке → «Найти ещё». Один-два пропуска — «＋ значок».`; go('[data-tool="more"]'); }
+      else if (over.length) { const [q, n] = over[0]; t = `«${q.label.slice(0, 40)}»: найдено ${n}, по легенде ${q.qty}. Лишнее уберите «✕ значок»; если это значок другого вида — «⇄ тип».`; go('[data-tool="del"]'); }
+      else if (st.samples.some(q => q.kind === 'eui' && q.on)) { const fr = frameCounts(), tot = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; Object.values(fr).forEach(f => [1, 2, 3, 4, 5].forEach(k => { tot[k] += f[k] || 0; }));
+        t = `Рамки: ${[1, 2, 3, 4, 5].filter(k => tot[k]).map(k => `${k} п. × ${tot[k]}`).join(', ') || '—'}. На плане группы обведены и подписаны «N п.» — если рамка неверна, «▣ рамка ЭУИ». Всё верно — «Розетки и выключатели → «ЭУИ Voltum»».`; go('#dToV'); }
+      else { t = 'Проверьте количество по помещениям ниже и передайте светильники в «КП Maytoni».'; go('#dToK'); } }
+    box.textContent = t; box.hidden = !t;
+  }
   const finalN = (room, ti, auto) => { const m = st.manual[room + '|' + ti]; return m === '' || m == null ? auto : +m; };
-  function results() {
+  function results() { results0(); try { nextStep(); } catch (e) { } }
+  function results0() {
     if (!st.dets.length && !Object.keys(st.manual).length) { $('#dOut').innerHTML = ''; return; }
     const c = counts(), fr = st.samples.some(q => q.kind === 'eui') ? frameCounts() : {}, rooms = [...new Set([...st.rooms.map(r => r.name), ...Object.keys(c)])].filter(r => c[r] || Object.keys(st.manual).some(k => k.startsWith(r + '|')));
     const act = st.samples.map((s, i) => ({ s, i })).filter(o => o.s.on);
@@ -750,7 +836,10 @@
     const fgr = $('#dFgReset'); if (fgr) fgr.onclick = e => { e.preventDefault(); st.dets.forEach(d => { delete d.fg; }); draw(); results(); };
     const toV = $('#dToV'); if (toV) toV.onclick = () => {
       const list = [];
-      for (const r of rooms) act.filter(o => o.s.kind === 'eui').forEach(o => { const n = finalN(r, o.i, (c[r] || {})[o.i] || 0); if (n > 0) list.push({ room: r, type: o.s.label, qty: n, id: o.s.vid || '' }); });
+      for (const r of rooms) act.filter(o => o.s.kind === 'eui').forEach(o => { const n = finalN(r, o.i, (c[r] || {})[o.i] || 0); if (!(n > 0)) return;
+        // составная позиция — по изделиям (если изделие не меняли вручную и найдено значками/марками, а не модулями)
+        if (o.s.comp && o.s.vid === o.s.compVid && !st.dets.some(d => d.ti === o.i && d.mod)) { o.s.comp.forEach(p => list.push({ room: r, type: o.s.label + ' → ' + ((VOLTUM.catalog.items.find(x => x.id === p.id) || {}).n || p.id), qty: n * p.k, id: p.id })); return; }
+        list.push({ room: r, type: o.s.label, qty: n, id: o.s.vid || '' }); });
       const frames = {}; for (const r of rooms) frames[r] = st.frameMan[r] || fr[r] || null;
       commitLearn('eui'); VOLTUM.setRows(list, frames); showTab('eui'); MTUI.toast && MTUI.toast('Передано в «ЭУИ Voltum»: выберите серию и цвет и нажмите «Подобрать»');
     };
@@ -775,7 +864,10 @@
   /* ---------- «На весь экран»: лист + инструменты + образцы; второй лист рядом (экспликация) ---------- */
   (function () {
     if (!document.getElementById('drwFullCss')) { const css = document.createElement('style'); css.id = 'drwFullCss';
-      css.textContent = `#dWork.drw-full{position:fixed;inset:0;z-index:9000;margin:0;border-radius:0;display:flex;flex-direction:column;padding:8px 10px;background:#fff}
+      css.textContent = `.drw-next{background:#eef6ff;border:1px solid #b7d4f5;border-radius:8px;padding:6px 10px;margin:0 0 6px;font-size:13px}
+.drw-tip{position:fixed;z-index:10000;max-width:320px;background:#fff;border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:8px 10px;font-size:12px;line-height:1.35;pointer-events:none}.drw-tip div{margin-top:3px}
+.drw-go{box-shadow:0 0 0 3px #ffb020!important;animation:drwgo 1.2s ease-in-out 3}@keyframes drwgo{50%{box-shadow:0 0 0 6px rgba(255,176,32,.35)}}
+#dWork.drw-full{position:fixed;inset:0;z-index:9000;margin:0;border-radius:0;display:flex;flex-direction:column;padding:8px 10px;background:#fff}
 #dWork.drw-full .drw-grid{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) 340px!important}
 #dWork.drw-full.drw-two .drw-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 340px!important}
 #dWork.drw-full.drw-nopanel .drw-grid{grid-template-columns:minmax(0,1fr) 0!important}

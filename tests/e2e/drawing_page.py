@@ -19,7 +19,7 @@ async def main():
         await pg.evaluate(os.environ.get('CFG','0'))
         await pg.evaluate('SYM._dbgS=[]')
         await pg.click('#dFind')
-        await pg.wait_for_function("/Найдено значков|не удался/.test(document.querySelector('#dMsg').textContent)", timeout=300000)
+        await pg.wait_for_function("/Найдено значков|Найдено по маркам|не удался/.test(document.querySelector('#dMsg').textContent)", timeout=300000)
         print("MSG", (await pg.inner_text("#dMsg"))[:300])
         print(await pg.evaluate("DRAWING.st.samples.map((s,i)=>s.label.slice(0,26)+': '+DRAWING.st.dets.filter(d=>d.ti===i).length+(s.qty!=null?'/'+s.qty:'')).join(' | ')"))
         print('dbgE', await pg.evaluate('JSON.stringify(SYM._dbgE)'))

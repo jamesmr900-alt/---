@@ -13,6 +13,7 @@
       return { id: null, why: 'силовой розетки в серии нет (у Voltum розетки только 16 А) — подбирается отдельно' };
     if (/вентилятор|электровывод|э-вывод|(^|[^а-яё])щит/.test(s))   // «защитными» — не щит return { id: null, why: 'не ЭУИ Voltum (электровывод / щит) — не подбирается' };
     if (/кабель-?\s*канал/.test(s)) return { id: 'cable', why: 'кабель-канал в рамке → «Вывод кабеля» Voltum (проверьте, нужен ли)' };
+    if (/перекрест/.test(s)) return { id: two ? 'cross2' : 'cross1' };
     if (/мастер/.test(s)) return { id: 'sw1', why: 'мастер-выключатель — обычный одноклавишный выключатель' };
     if (/светорегул|поворотн/.test(s)) return { id: 'dim', why: 'поворотно-нажимной светорегулятор 600 Вт' };
     // выключатель с самовозвратом: выключатель с диммированием, клавишный / звонковый диммер, звонковый выключатель, кнопка
@@ -21,7 +22,7 @@
     if (/карточ/.test(s)) return { id: 'card' };
     if (/перекрест/.test(s)) return { id: two ? 'cross2' : 'cross1' };
     if (/проходн/.test(s)) return { id: (two ? 'pass2' : 'pass1') + (led ? '_led' : '') };
-    if (/переключ/.test(s) && !/жалюзи|штор/.test(s)) return { id: (two ? 'pass2' : 'pass1') + (led ? '_led' : ''), why: 'переключатель = проходной выключатель' };
+    if (/переключ/.test(s) && !/жалюзи|штор/.test(s)) return { id: (two || three ? 'pass2' : 'pass1') + (led ? '_led' : ''), why: three ? 'трёхклавишного проходного в серии нет — двухклавишный проходной (как в КП комплектатора)' : 'переключатель = проходной выключатель' };
     if (/регулятор\s+тепл|тепл[а-я]*\s+пол/.test(s)) return { id: 'thermo', why: 'терморегулятор тёплого пола' };
     if (/выключ/.test(s)) return { id: three ? 'sw3' : (two ? 'sw2' : 'sw1') + (led ? '_led' : '') };
     if (/hdmi/.test(s)) return { id: 'hdmi' };
@@ -31,8 +32,8 @@
     if (/телефон|rj\s*-?11/.test(s) && !/rj\s*-?45|интернет|компьют/.test(s)) return { id: 'tel' };
     if (/rj|интернет|компьют|лвс|сетев|\bint\b|^int/.test(s)) return { id: /двойн|2\s*x|x\s*2|rj45\s*\+\s*rj45/.test(s) ? 'rj45x2' : 'rj45' };
     if (/usb/.test(s)) return { id: /type[\s-]*c|\+\s*c|a\s*\+\s*c/.test(s) ? 'sock_usb_ac' : 'sock_usb_ac', why: /a\s*\+\s*a/.test(s) ? '' : 'USB A+C (есть и A+A — VLS0404)' };
-    if (/ip\s*4[4-9]|влаго|крышк/.test(s)) return { id: 'sock_lid', why: 'розетка с крышкой IP40; если по проекту нужна IP44 — добавьте кожух VLS0806 или подберите влагозащищённую розетку' };
-    if (/розетк/.test(s)) return { id: 'sock_sh' };
+    if (/ip\s*4[4-9]|влаг|крышк/.test(s)) return { id: 'sock_lid', why: 'розетка с крышкой IP40; если по проекту нужна IP44 — добавьте кожух VLS0806 или подберите влагозащищённую розетку' };
+    if (/розетк/.test(s)) return /шторк/.test(s) ? { id: 'sock_sh' } : { id: 'sock', why: 'розетка с заземлением (со шторками — VLS0402, если нужно)' };
     if (/терморег/.test(s)) return { id: 'thermo' };
     if (/датчик.*движ|движ.*датчик/.test(s)) return { id: 'pir' };
     if (/подсветк|ночник/.test(s)) return { id: /датчик/.test(s) ? 'nightpir' : 'nightled' };
@@ -40,7 +41,26 @@
     if (/вывод.*кабел/.test(s)) return { id: 'cable' };
     return { id: null, why: 'не распознано — выберите изделие вручную' };
   }
-  const TYPE_RX = /(Выключател|Переключател|Мастер|Розетк|Рамк|Вентилятор|INT\b|Терморегул|Датчик|Вывод для кабел|Кнопк|Звонок|Диммер|Светорегул|USB|HDMI|ТВ|TV|Интернет|RJ|Телефон|Компьют|Телевиз|Заглушк|Подсветк)/i;
+  /** Составная позиция легенды → изделия: «Розетка двойная» = 2 розетки; «Розетка двойная, интернет, HDMI» = 2 розетки + RJ45×2 + HDMI;
+   *  «Розетка влагозащитная + выключатель одноклавишный» = 2 изделия. Каждое изделие — один пост рамки. null — позиция простая (1 изделие). */
+  function expand(t) {
+    const base = String(t || '').replace(/\([^)]*\)/g, m => /влаго|ip\s*\d/i.test(m) ? ' влагозащитная ' : ' ');
+    const parts = base.split(/\s*(?:,|\+|;|\sи\s)\s*/).map(x => x.trim()).filter(x => x && /[а-яёa-z]/i.test(x));
+    const MULT = x => /четыр|четвер|4-?х?\s*мест/i.test(x) ? 4 : /тройн|трехмест|трёхмест|3-?х?\s*мест/i.test(x) ? 3 : /двойн|двухмест|2-?х?\s*мест|сдвоен/i.test(x) ? 2 : 1;
+    const out = []; let m0 = 1;
+    parts.forEach((p, i) => {
+      const m = mapType(p); if (!m.id) { if (i === 0) return; const mm = mapType('розетка ' + p); if (!mm.id) return; m.id = mm.id; }
+      const k = MULT(p);
+      if (i === 0) m0 = k;
+      let id = m.id, n = 1;
+      if (/^sock/.test(id)) n = k;                                    // двойная / тройная розетка — 2 / 3 механизма
+      else if (id === 'rj45' && (k > 1 || (i > 0 && m0 > 1))) id = 'rj45x2';   // «розетка двойная, интернет» — двойная RJ45 (как в КП комплектатора)
+      const was = out.find(o => o.id === id); if (was) was.k += n; else out.push({ id, k: n });
+    });
+    if (!out.length || (out.length === 1 && out[0].k === 1)) return null;
+    return out;
+  }
+  const TYPE_RX = /(Выключател|Выключаел|Переключател|Мастер|Розетк|Рамк|Вентилятор|INT\b|Терморегул|Датчик|Вывод для кабел|Кнопк|Звонок|Диммер|Светорегул|USB|HDMI|ТВ|TV|Интернет|RJ|Телефон|Компьют|Телевиз|Заглушк|Подсветк)/i;
   /** Разбор текста: строки «тип … количество»; строка-заголовок без количества (или «Кухня:») — помещение. */
   function parseText(text) {
     const res = []; let room = 'Весь объект';
@@ -245,5 +265,5 @@
     MT.addItems(L.map(x => Object.assign(x, { g: 'Voltum', c: 'ЭУИ', p: (V.prices && V.prices[x.a]) || 0 })));   // имена/цены, если каталог ещё без раздела Voltum (позиции каталога не перезаписываются)
     const k = MTUI.kp.get(); if (k.rows.some(r => /^VL/.test(r.a))) MTUI.kp.set(k.rows, k.title);
   }).catch(e => { el.innerHTML = '<div class="card">Каталог Voltum не загрузился: ' + esc(e.message) + '</div>'; });
-  window.VOLTUM = { parseText, mapType, get rows() { return rows; }, get catalog() { return V; }, get frames() { return framesBy; }, setRows, build: () => build() };
+  window.VOLTUM = { parseText, mapType, expand, get rows() { return rows; }, get catalog() { return V; }, get frames() { return framesBy; }, setRows, build: () => build() };
 })();
