@@ -158,7 +158,9 @@
     st.hlRoom = -1; st.roomMap = null;
     st.samples = []; st.dets = []; st.rgb = null; st.manual = {}; st.frameMan = {}; st.region = null; st.walls = null; st.zones = null;
     // образцы из экспликации / условных обозначений
-    const lg = SYM.legendRows(st.items, pi.W);
+    let lg = SYM.legendRows(st.items, pi.W); st.legendFrom = 0; st.W0 = st.cv.width;
+    // своей легенды нет (дизайнеры часто кладут условные обозначения на соседний лист) — взять с другого листа: только строки своего вида (ЭУИ или свет)
+    if (!st.dwg && lg.rows.filter(r => r.label.length <= 60 && (kindRx('eui').test(r.label) || kindRx('light').test(r.label))).length < 2) {   /* примечания длинные — не позиции */ const o = await legendFromOther(); if (o) lg = o; }
     st.frameLbl = SYM.frameLabels(st.items);
     st.panelX = lg.panelX;
     { // режим листа — по строкам легенды («План освещения с привязкой к выключателям» с легендой из одних выключателей — это ЭУИ, и наоборот)
@@ -178,13 +180,17 @@
       let bb = b1 && b0 ? (b0.w * b0.h <= b1.w * b1.h ? b0 : b1) : b1 || b0; if (!bb) continue;
       // значок упёрся в левый край окна — колонка значков шире обычного (таблица без шапки): расширить окно влево
       if (bb.x <= Math.max(r.icon.x0, icon0.x0) + 2) { const wi = Object.assign({}, r.icon, { x0: r.icon.x0 - r.h * 2 }), bw = SYM.cropIcon(st.ink, wi); if (bw && bw.w > bb.w) bb = bw; }   // из двух вариантов ячейки — более точный (меньший)
+      if (st.mode === 'eui' && !markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) })) { const ex = Math.round(bb.w * 2), ey = Math.round(bb.h * 0.5), pm = pairModule({ x: Math.max(0, bb.x - ex), y: Math.max(0, bb.y - ey), w: bb.w + ex + 2, h: bb.h + 2 * ey }); if (pm) bb = pm; }   // модуль из пары «модуль + УГО»
       if (r.cable && Math.abs(bb.w - bb.h) > 0.15 * Math.max(bb.w, bb.h)) continue;   // кабель-канал линией (не модулем в рамке) — не значок
       if (r.label.length > 90 || /^\d+\.\s/.test(r.label) || /^(примечани|конфигурац|рассматривать)/i.test(r.label)) continue;   // примечания под таблицей — не позиции
+      // в строку попала фраза из примечаний («Высоту кабеля … уточнить»): длинная и не похожая ни на ЭУИ, ни на свет — не позиция
+      if (r.label.length > 40 && !kindRx('eui').test(r.label) && !kindRx('light').test(r.label)) continue;
+      if (st.legendFrom && !kindRx(st.mode).test(r.label)) continue;   // с чужого листа — только позиции своего вида
       let m = markIn({ x0: Math.min(r.icon.x0, icon0.x0) - 2, x1: Math.max(r.icon.x1, icon0.x1) + 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) });
       // колонка «Марка» левее значка (таблица «Марка | Обозначение | Изображение | Описание»): марка вида «Р-1», «В-3» — с цифрой
       if (!m) { const m2 = markIn({ x0: r.x - st.cv.width * 0.2, x1: r.x - 2, y0: Math.min(r.icon.y0, icon0.y0), y1: Math.max(r.icon.y1, icon0.y1) }); if (m2 && /^[A-Za-zА-ЯЁа-яё]{1,3}\s*[-.]\s*\d{1,2}[а-яa-z]?$/.test(m2.s.trim()) && !/^[РP]\s*-\s*0\d$/i.test(m2.s.trim())) m = m2; }   // «Р-0N» — подпись рамки, не марка   // буквы + номер («Р-1», «В.3»), не номер строки «1.»
       if (st.mode === 'eui' && !m) { if (!SYM.cfg.noStub) stubTrim(bb); squareTrim(bb); }   // значок ЭУИ в квадрате: без «флажка» над ним (на плане флажки рисуют иначе)
-      const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m);
+      const smp = addSample(r.label, bb, r.qty); if (m) setMark(smp, m); if (st.legendFrom) smp.fromSheet = st.legendFrom;
       // лист ЭУИ: LED-лента в легенде — это линия, а не значок: не искать (галочку можно включить)
       if (st.mode === 'eui' && !m && /(^|[^а-яё])лент[аыу]?(?![а-яё])/i.test(r.label) && !/розет|выключ|переключ|рамк/i.test(r.label)) { smp.on = false; smp.why = 'не ЭУИ — не ищется (включите, если нужно)'; }
       if (m && smp.kind === 'light' && window.KPM) {   // марка подсказывает тип: Br — бра, Tr — трек
@@ -212,7 +218,8 @@
     // примечания справа от плана (план ниже их уровня продолжается слева) — исключить только их угол, а не всю полосу листа
     const notesRight = notes && notes.x > st.cv.width * 0.45;
     if (notesRight) st.exclude.push({ x0: notes.x - notes.h, y0: notes.y - notes.h, x1: st.cv.width, y1: st.cv.height });
-    st.region = { x0: 0, y0: 0, x1: st.cv.width, y1: notes && !notesRight ? notes.y - notes.h * 1.5 : st.cv.height };
+    st.region = { x0: 0, y0: 0, x1: st.W0, y1: notes && !notesRight ? notes.y - notes.h * 1.5 : st.cv.height };
+    if (st.legendFrom) st.exclude.push({ x0: st.W0, y0: 0, x1: st.cv.width, y1: st.cv.height });
     // легенда в левой колонке листа (штамп слева: логотип, обозначения, примечания) — план правее неё: колонку не искать
     if (lg.rows.length >= 3 && Math.max(...lg.rows.map(r => r.icon.x1)) < st.cv.width * 0.2) { const y0 = Math.min(...lg.rows.map(r => r.y)), y1 = Math.max(...lg.rows.map(r => r.y));
       const right = Math.max(...st.items.filter(i => i.y >= y0 - 2 && i.y <= y1 + 2 && i.x < st.cv.width * 0.3).map(i => i.x + i.w)), g = st.ink.g, W = st.ink.w, H = st.ink.h;
@@ -227,8 +234,55 @@
         : `DWG: блоков-значков не найдено. Обведите значок инструментом «▭ образец» и нажмите «Найти значки» — поиск по картинке, как в PDF.`); return; }
     if (!st.samples.length) { setMsg(`Лист ${st.page}: условные обозначения (легенда) не распознаны, помещений — ${st.rooms.length}. Обведите по одному значку каждого вида инструментом «▭ образец» и нажмите «Найти значки». Если легенда на листе есть — сообщите об ошибке (⚑ Ошибка?) и пришлите этот PDF разработчику.`); return; }
     // режим листа — по легенде: «План освещения с привязкой к выключателям» с легендой из одних выключателей — это ЭУИ (и наоборот)
-    setMsg(`Лист ${st.page}: образцов из таблицы — ${st.samples.length}${lg.rows.length > st.samples.length ? ` (из ${lg.rows.length} строк)` : ''}, помещений — ${st.rooms.length}. Проверьте образцы и нажмите «Найти значки». Если значок не взялся — инструмент «образец».`);
+    setMsg(`Лист ${st.page}: образцов из таблицы${st.legendFrom ? ` листа ${st.legendFrom} (на этом листе своих условных обозначений нет)` : ''} — ${st.samples.length}${lg.rows.length > st.samples.length ? ` (из ${lg.rows.length} строк)` : ''}, помещений — ${st.rooms.length}. Проверьте образцы и нажмите «Найти значки». Если значок не взялся — инструмент «образец».`);
   };
+  /** В ячейке легенды ЭУИ два значка рядом: модуль (квадрат с заливкой) и условное графическое обозначение (кружок, полукруг). Образец — модуль: на плане рамки и посты собираются из модулей. */
+  function pairModule(bb) {
+    // два квадрата рядом с зазором: делим окно по пустым колонкам, у каждой части — рамка по чернилам; модуль — тот, что с цветной заливкой (УГО — белый)
+    if (bb.w < 8 || bb.h < 8) return null;
+    const g = st.ink.g, W = st.ink.w, col = [];
+    for (let x = bb.x; x < bb.x + bb.w; x++) { let n = 0; for (let y = bb.y; y < bb.y + bb.h; y++) n += g[y * W + x] > 0.3; col.push(n); }
+    const seg = []; for (let i = 0; i < col.length; ) { if (!col[i]) { i++; continue; } let j = i; while (j < col.length && col[j]) j++; seg.push([i, j]); i = j; }
+    const boxes = seg.filter(([a, b]) => b - a >= 12).map(([a, b]) => { let y0 = 1e9, y1 = -1; for (let y = bb.y; y < bb.y + bb.h; y++) for (let x = bb.x + a; x < bb.x + b; x++) if (g[y * W + x] > 0.3) { if (y < y0) y0 = y; if (y > y1) y1 = y; } return { x: bb.x + a, y: y0, w: b - a, h: y1 - y0 + 1 }; })
+      .filter(q => q.h > 10 && Math.min(q.w, q.h) / Math.max(q.w, q.h) > 0.75);
+    if (boxes.length < 2) return null;
+    const ctx = st.cv.getContext('2d'), tint = q => { const d = ctx.getImageData(q.x + 2, q.y + 2, Math.max(1, q.w - 4), Math.max(1, q.h - 4)).data; let n = 0; for (let k = 0; k < d.length; k += 4) { const mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]); if (mx > 140 && mx - mn > 14) n++; } return n / (d.length / 4); };
+    boxes.forEach(q => { q.t = tint(q); }); boxes.sort((p, q) => q.t - p.t || p.x - q.x);
+    // только пара «модуль (цветной) + УГО (белый) одного размера»
+    const a = boxes[0], b = boxes.slice(1).find(q => Math.max(q.w, a.w) / Math.min(q.w, a.w) < 1.25 && Math.max(q.h, a.h) / Math.min(q.h, a.h) < 1.25);
+    return a.t > 0.25 && b && b.t < a.t * 0.5 ? a : null;
+  }
+  /** Словарь видов позиций: ЭУИ (розетки, выключатели…) и свет (светильники, ленты, треки…). */
+  function kindRx(k) {
+    return k === 'eui' ? /розет|выключ|переключ|рамк|рама\b|терморег|регулятор\s+т[её]пл|т[её]плого\s+пола|диммер|датчик|RJ|HDMI|USB|интернет|компьют|телефон|телевиз|\bTV\b|\bТВ\b|акустич|кабель-канал|заглушк|звонк|кнопк|вставк|механизм/i
+      : /светил|люстр|бра\b|подвес|спот|трек|шинопровод|лент|профил|прожект|лампа|торшер|подсветк|плафон|downlight|даунлайт/i;
+  }
+  /** Легенда с другого листа: лучшая по числу строк своего вида; её кусок вклеивается справа от листа (поиск туда не заходит) — образцы режутся как обычно. */
+  async function legendFromOther() {
+    const mode = st.mode, own = kindRx(mode), alien = kindRx(mode === 'eui' ? 'light' : 'eui');
+    const order = (st.titles || []).filter(t => t.n !== st.page).sort((a, b) => (b.kind === mode) - (a.kind === mode) || Math.abs(a.n - st.page) - Math.abs(b.n - st.page)).slice(0, 40);
+    let best = null;
+    for (const t of order) { let p; try { p = await SYM.pageItems(st.doc, t.n, SC); } catch (e) { continue; }
+      const l = SYM.legendRows(p.items, p.W), n = l.rows.filter(r => own.test(r.label) && !alien.test(r.label)).length;
+      if (n >= 2 && (!best || n > best.n)) best = { n, page: t.n, l, p }; }
+    if (!best) return null;
+    setMsg(`Своей легенды на листе нет — беру условные обозначения с листа ${best.page}…`);
+    const l = best.l, rows = l.rows, src = await SYM.render(st.doc, best.page, SC);
+    const y0 = Math.max(0, Math.min(...rows.map(r => r.icon.y0), l.head ? l.head.y - l.head.h * 2 : 1e9) - 10), y1 = Math.min(src.height, Math.max(...rows.map(r => Math.max(r.icon.y1, r.y + r.h * 0.5))) + 10);
+    const x0 = Math.max(0, Math.min(...rows.map(r => r.icon.x0)) - 20);
+    const its = best.p.items.filter(i => i.y >= y0 && i.y <= y1 + 2 && i.x >= x0 && i.x < x0 + src.width * 0.4);
+    const x1 = Math.min(src.width, Math.max(...rows.map(r => r.icon.x1), ...its.map(i => i.x + i.w)) + 20);
+    const W0 = st.cv.width, H0 = st.cv.height, gap = 60, cw = Math.round(x1 - x0), ch = Math.round(y1 - y0);
+    const cv = document.createElement('canvas'); cv.width = W0 + gap + cw; cv.height = Math.max(H0, ch);
+    const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(st.cv, 0, 0); ctx.drawImage(src, x0, y0, cw, ch, W0 + gap, 0, cw, ch);
+    const dx = W0 + gap - x0, dy = -y0, sh = o => o && Object.assign(o, { x: o.x + dx, y: o.y + dy });
+    rows.forEach(r => { r.x += dx; r.y += dy; Object.assign(r.icon, { x0: r.icon.x0 + dx, x1: r.icon.x1 + dx, y0: r.icon.y0 + dy, y1: r.icon.y1 + dy }); });
+    sh(l.head); sh(l.qh); l.panelX = W0;
+    st.items = st.items.concat(its.map(i => Object.assign({}, i, { x: i.x + dx, y: i.y + dy, legendInset: true })));
+    st.cv = cv; st.ink = SYM.ink(cv); st.legendFrom = best.page; st.W0 = W0;
+    return l;
+  }
   /** Значки из объектов DWG: блоки или индексы DIALux. Совпавший с образцом из легенды блок получает его подпись. */
   function dwgSamples() {
     const r = DWG.detect(st.dwg); st.dwgInfo = r;
@@ -493,10 +547,23 @@
     st.rgb = st.rgb || SYM.rgbOf(st.cv);
     // ЭУИ «модулями в рамках»: модуль внутри квадратного значка легенды ищется сам по себе (на плане модули стоят в общей рамке)
     let modF = [];
-    const euiAct = act.filter(o => { const q = st.samples[o.i]; return q && q.kind === 'eui'; });   // модули — только у образцов ЭУИ (светильники ищутся как раньше)
+    let euiAct = act.filter(o => { const q = st.samples[o.i]; return q && q.kind === 'eui'; });   // модули — только у образцов ЭУИ (светильники ищутся как раньше)
+    // «Найти ещё» по модулям: классифицировать по ВСЕМ образцам ЭУИ (иначе каждый квадрат плана достаётся единственному новому образцу — все розетки становились «интернет двойная»), добавлять только новые позиции
+    if (st.mode === 'eui' && euiAct.length && append && st.modScheme) { const want = new Set(euiAct.map(o => o.i));
+      const all = st.samples.map((q, i) => ({ s: q, i })).filter(o => o.s.on && o.s.kind === 'eui' && !o.s.mark && !o.s.vec);
+      const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, all.map(o => o.s), st.region, st.exclude, { size: st.modScheme });
+      if (mf.handled.length) { modF = mf.found.map(d => Object.assign(d, { ti: all[d.ti].i, grp: 'mod' })).filter(d => want.has(d.ti) && !st.dets.some(o => near(o, d)));
+        const h = new Set(euiAct); act = act.filter(o => !h.has(o)); }
+      euiAct = []; }
     if (st.mode === 'eui' && euiAct.length) { const mf = SYM.findModules(st.rgb, st.cv.width, st.cv.height, st.ink, euiAct.map(o => o.s), st.region, st.exclude, append && st.modScheme ? { size: st.modScheme } : null); SYM._dbgMF = [mf.n, mf.got];
       if (!append) st.modScheme = mf.handled.length ? mf.size : 0;
-      if (mf.handled.length) { const h = new Set(mf.handled.map(k => euiAct[k])); modF = mf.found.map(d => Object.assign(d, { ti: euiAct[d.ti].i, grp: 'mod' })); act = act.filter(o => !h.has(o)); } }
+      if (mf.handled.length) { const h = new Set(mf.handled.map(k => euiAct[k])); modF = mf.found.map(d => Object.assign(d, { ti: euiAct[d.ti].i, grp: 'mod' })); act = act.filter(o => !h.has(o));
+        // модули с жирным контуром (другой цвет механизма) или слитые с рамкой квадратами не находятся — дополнить поиском по рисунку в масштабе модулей плана
+        if (mf.size && mf.tplSize && SYM.cfg.modNcc) { const hs = [...h].filter(o => (o.g || o.s.g)), k = mf.size / mf.tplSize, keep = SYM.scales, W = st.cv.width, rgb = st.rgb;
+          const white = d => { let wn = 0, n = 0; for (let y = Math.round(d.y + d.h * 0.2); y < d.y + d.h * 0.8; y += 2) for (let x = Math.round(d.x + d.w * 0.2); x < d.x + d.w * 0.8; x += 2) { const q = (y * W + x) * 4; n++; if (Math.min(rgb[q], rgb[q + 1], rgb[q + 2]) > 238) wn++; } return n && wn / n > 0.4; };
+          SYM.scales = [k * 0.95, k, k * 1.08]; let f2 = [];
+          try { f2 = await SYM.find(st.ink, hs.map(o => ({ g: o.g || o.s.g, w: o.w || o.s.w, h: o.h || o.s.h })), 0.6, st.region, p => prog(`Дополняю модули… ${Math.round(p * 100)}%`)); } catch (e) { } finally { SYM.scales = keep; }
+          let add = 0; f2.forEach(d => { d.ti = hs[d.ti].i; d.grp = 'modncc'; if (!white(d) && !modF.some(o => near(o, d)) && !(st.exclude || []).some(e => d.x + d.w / 2 > e.x0 && d.x + d.w / 2 < e.x1 && d.y + d.h / 2 > e.y0 && d.y + d.h / 2 < e.y1)) { modF.push(d); add++; } }); st._modNcc = add; } } }
     // ЭУИ «плашками»: маленькие квадраты со светлой цветной заливкой и рисунком внутри (на плане мельче легенды, столбиком)
     if (st.mode === 'eui' && !modF.length) { const eA = act.filter(o => { const q = st.samples[o.i]; return q && q.kind === 'eui'; });
       if (eA.length >= 2) { const bf = SYM.findBadges(st.rgb, st.cv.width, st.cv.height, eA.map(o => o.s), st.region, st.exclude);
@@ -612,6 +679,9 @@
     st.textDropped = 0; st.learnDropped = 0; if (window.FEEDBACK) { try { await Promise.race([FEEDBACK.examples(), new Promise(r => setTimeout(r, 5000))]); } catch (e) { } }
     try { await runFind(act, false); st.samples.forEach(s => (s.extra || []).forEach(e => { e.used = true; }));
       { const un = st.dets.filter(d => d.unsure).length; st._unsure = un; }
+      // позиции легенды с другого листа, которых на этом плане нет, — не считаются (галочку можно вернуть)
+      st._offSheet = 0; st.samples.forEach((s, i) => { if (s.fromSheet && s.on && !st.dets.some(d => d.ti === i)) { s.on = false; s.why = `с листа ${s.fromSheet}, на этом плане не найдено`; st._offSheet++; } });
+      if (st._offSheet) { drawSamples(); results(); }
       setMsg(`Найдено значков: ${st.dets.length}.${st._unsure ? ` Мелкие модули: рамки и число постов найдены, но вид у ${st._unsure} не уверен (помечены «?») — выберите позицию в списке и щёлкайте «⇄ тип» по значкам; удобнее всего с увеличением.` : ''}${st.textDropped ? ` Отброшено похожих на текст (буквы, подписи): ${st.textDropped}.` : ''}${st.learnDropped ? ` Отброшено по правкам пользователей (такое удаляли в других проектах): ${st.learnDropped}.` : ''} Сверьте с экспликацией (справа), удалите лишние («✕ значок»), добавьте пропущенные («＋ значок»). Не нашлась часть значков одной позиции — «⊕ ещё образец» по пропущенному значку и «Найти ещё».`);
     } catch (err) { setMsg('Поиск не удался: ' + err.message); }
     prog(''); $('#dFind').disabled = false; drawSamples(); draw(); drawGroups(); results();
