@@ -5,33 +5,30 @@
   const { $, esc, rub } = MTUI;
   const el = document.querySelector('section[data-p="ctl"]'); if (!el) return;
   const E = window.MaytoniEngine; if (!E) { el.innerHTML = '<div class="card">Модуль управления не загрузился.</div>'; return; }
-  const OPT = {
-    object: [['apartment', 'Квартира'], ['house', 'Частный дом'], ['room', 'Одна комната'], ['office', 'Офис'], ['restaurant', 'Ресторан, кафе'], ['retail', 'Магазин'], ['hotel', 'Отель'], ['commercial', 'Другой объект']],
-    stage: [['before', 'до чистовой отделки'], ['finished', 'отделка завершена'], ['unknown', 'пока не знаю']],
-    bus: [['approved', 'можно проложить'], ['existing', 'уже есть'], ['no', 'прокладка исключена'], ['unknown', 'пока не знаю']],
-    internet: [['yes', 'есть'], ['no', 'нет'], ['unknown', 'пока не знаю']],
-    budget: [['medium', 'средний'], ['low', 'минимальный'], ['high', 'выше среднего'], ['unknown', 'пока не знаю']],
-    scenes: [['1-4', 'до 4 сцен'], ['5+', '5 и больше'], ['unknown', 'не нужны / не знаю']],
-  };
-  const CTL = [['wall', 'настенная панель'], ['remote', 'пульт'], ['phone', 'смартфон'], ['voice', 'голосовой помощник']];
-  const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+  /* Протоколы: подбор по одному протоколу; «не знаю» — окно с наводящими вопросами, по ответам — рекомендуемый протокол. */
+  const PROTOS = [['ZIGBEE', 'ZigBee'], ['WIFI', 'Wi-Fi'], ['DALI', 'DALI'], ['TRIAC', 'TRIAC'], ['RF', 'RF (пульт)'], ['PUSH', 'Push-dim (кнопка)']];
+  const PNAME = Object.fromEntries(PROTOS.concat([['BT', 'Bluetooth']]));
+  const COST = ['TRIAC', 'PUSH', 'RF', 'WIFI', 'ZIGBEE', 'DALI'];       // от дешёвого к дорогому — при равенстве рекомендуется самый бюджетный
   el.innerHTML = `
-  <div class="card"><h3>Объект</h3>
-    <div class="grid g4">
-      <label>Тип объекта${sel('ctObj', OPT.object, 'apartment')}</label>
-      <label>Стадия ремонта${sel('ctStage', OPT.stage, 'before')}</label>
-      <label>Линия DALI (шина)${sel('ctBus', OPT.bus, 'approved')}</label>
-      <label>Стабильный интернет${sel('ctNet', OPT.internet, 'yes')}</label>
-      <label>Бюджет на управление${sel('ctBudget', OPT.budget, 'medium')}</label>
-      <label>Сцены${sel('ctScenes', OPT.scenes, '1-4')}</label>
-      <label style="grid-column:span 2">Как управлять<div class="row">${CTL.map(([k, t]) => `<label style="flex-direction:row;align-items:center;gap:4px;color:var(--ink)"><input type="checkbox" data-ctl="${k}" ${k === 'wall' || k === 'phone' ? 'checked' : ''} style="width:auto">${t}</label>`).join('')}</div></label>
-    </div></div>
+  <div class="card"><h3>Протокол управления</h3>
+    <div class="row" style="align-items:flex-end;gap:12px">
+      <label style="min-width:280px">Протокол<select id="ctProto"><option value="">не знаю — подобрать по вопросам</option>${PROTOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+      <button class="b ghost" id="ctAsk">Ответить на вопросы</button>
+      <span class="mute" id="ctRec"></span>
+    </div>
+    <div class="mute" style="margin-top:6px">Bluetooth подключается сам для треков 48 В MIX (Axity, Basity, Radity Dim Smart), если остальное — на Wi-Fi. Протокол можно поменять и после подбора.</div></div>
   <div class="card"><h3>Источники света</h3>
     <div class="row" style="margin-bottom:8px"><button class="b ghost" id="ctFromKp">Взять из КП / рабочего варианта</button><span class="mute" id="ctMsg">Светильники, ленты и треки группируются по помещениям. Тип питания берётся из таблицы драйверов: CC — драйвер тока; CV 12/24 В — диммер или блок питания DALI/TRIAC, а не драйвер; DOB (драйвер на плате) — диммируется TRIAC, если это указано в характеристиках, иначе только вкл/выкл реле нужного протокола.</span></div>
     <div class="scroll" style="max-height:none"><table class="t" id="ctTab"></table></div>
     <div class="row" style="margin-top:10px"><button class="b" id="ctGo">Подобрать управление</button></div></div>
-  <div id="ctOut"></div>`;
-  let sources = [], rooms = [], tracks = [], ev = null, chosen = 0, eqRows = [], DRV = {};
+  <div id="ctOut"></div>
+  <div id="ctQ" style="position:fixed;inset:0;z-index:9000;background:rgba(20,20,20,.45);display:none;align-items:center;justify-content:center">
+    <div class="card" style="max-width:560px;width:calc(100% - 32px);margin:0;max-height:90vh;overflow:auto">
+      <div class="row" style="justify-content:space-between"><span class="mute" id="ctQn"></span><button class="b ghost sm" id="ctQx">✕</button></div>
+      <div id="ctQb"></div>
+      <div class="row" style="margin-top:12px;justify-content:space-between"><button class="b ghost" id="ctQback">← Назад</button><span><button class="b ghost" id="ctQskip">Пропустить</button> <button class="b" id="ctQnext">Дальше</button></span></div>
+    </div></div>`;
+  let sources = [], rooms = [], tracks = [], eqRows = [], DRV = {};
   fetch('data/drivers.json?v=' + (window.ASSET_V || '')).then(r => r.ok ? r.json() : {}).then(d => { DRV = d; window.MT_DRIVERS = d; }).catch(() => {});
   const is48 = c => /магнит|48|низковольт/i.test(c || '') || MT.catalog.some(p => MT.kind(p) === 'блок питания' && String(p.comp || '').split(/;\s*/).includes(c) && /48/.test(p.n || ''));
   const FEAT = [['dim', 'яркость'], ['cct', 'оттенок белого'], ['rgb', 'цвет']];
@@ -113,12 +110,98 @@
     $('#ctTab').querySelectorAll('[data-f]').forEach(x => x.onchange = () => { sources[+x.dataset.i][x.dataset.f] = x.value; if (x.dataset.f === 'kind') drawSrc(); });
     $('#ctTab').querySelectorAll('[data-feat]').forEach(x => x.onchange = () => { const s = sources[+x.dataset.i]; s.features = ['onoff', ...FEAT.map(f => f[0]).filter(k => k === x.dataset.feat ? x.checked : s.features.includes(k))]; });
   }
-  function project() {
-    const controls = [...el.querySelectorAll('[data-ctl]')].filter(c => c.checked).map(c => c.dataset.ctl);
-    const sc = $('#ctScenes').value;
-    return { object: $('#ctObj').value, stage: $('#ctStage').value, bus: $('#ctBus').value, internet: $('#ctNet').value, budget: $('#ctBudget').value,
-      controls: controls.length ? controls : ['unknown'], extras: sc === 'unknown' ? ['none'] : ['scenes'], scenes: sc, rooms, sources };
+  /* ---------- Вопросы для «не знаю протокол» ---------- */
+  let ans = {}, rec = null, recWhy = '', cur = null;
+  const Q = [
+    { id: 'how', multi: true, q: 'Как вы хотите включать и регулировать свет каждый день?', hint: 'Можно выбрать несколько.',
+      o: [['wall', 'Выключатель или поворотный диммер на стене'], ['remote', 'Пульт'], ['phone', 'Смартфон'], ['voice', 'Голосом (Алиса, Маруся, Siri…)'], ['auto', 'Автоматически: датчики, расписание']] },
+    { id: 'eco', q: 'Есть ли уже умный дом или умная колонка?',
+      o: [['yandex', 'Яндекс (Алиса)'], ['sber', 'Сбер (Салют)'], ['apple', 'Apple Home'], ['ha', 'Home Assistant'], ['pro', 'Система от интегратора (KNX, Wiren Board и т. п.)'], ['none', 'Нет']],
+      skip: () => !smartWanted() },
+    { id: 'wires', q: 'Можно ли ещё проложить провода в стенах и потолке?', hint: 'DALI нужны 2 дополнительных провода к каждому светильнику или блоку питания.',
+      o: [['yes', 'Да, стены открыты'], ['no', 'Нет, ремонт готов']] },
+    { id: 'scale', q: 'Сколько света нужно управлять?', o: [['room', 'Одна комната, 1–3 группы'], ['flat', 'Квартира'], ['house', 'Большой дом, много групп']] },
+    { id: 'group', q: 'Сколько светильников будет включаться и регулироваться вместе, одной группой?', hint: 'Группа — светильники, которые всегда горят одинаково: например, все споты в гостиной.',
+      o: [['s', 'До 10'], ['m', '10–64'], ['l', 'Больше 64']] },
+    { id: 'color', q: 'Нужно ли менять цвет света?', o: [['dim', 'Нет, только яркость'], ['cct', 'Тёплый ↔ холодный белый'], ['rgb', 'Цветной (RGB)']] },
+    { id: 'offline', q: 'Свет должен работать без интернета?', o: [['must', 'Обязательно'], ['want', 'Желательно'], ['any', 'Неважно']], skip: () => !smartWanted() },
+    { id: 'scenes', q: 'Нужны ли сценарии: «Кино», «Ночь», «Всё выключить» одной кнопкой?', o: [['yes', 'Да'], ['no', 'Нет']], skip: () => smartWanted() },
+    { id: 'who', q: 'Кто будет настраивать систему?', hint: 'DALI настраивает специалист: адреса, группы, сцены.', o: [['self', 'Сам, через приложение'], ['pro', 'Электрик или интегратор']],
+      skip: () => !alive().includes('DALI') },
+    { id: 'budget', q: 'Бюджет на управление?', o: [['low', 'Как можно дешевле'], ['mid', 'Средний'], ['high', 'Неважно, нужно лучшее']], skip: () => close2().length < 2 },
+  ];
+  const smartWanted = () => (ans.how || []).some(x => ['phone', 'voice', 'auto'].includes(x));
+  /** Оценки протоколов по ответам: null — не подходит. */
+  function scores() {
+    const S = { TRIAC: 1, PUSH: 1, RF: 1, WIFI: 2, ZIGBEE: 3, DALI: 2 }, why = {}, out = (k, r) => { if (S[k] !== null) { S[k] = null; why[k] = r; } }, add = (k, v) => { if (S[k] !== null) S[k] += v; };
+    const how = ans.how || [];
+    if (smartWanted()) { ['TRIAC', 'PUSH', 'RF'].forEach(k => out(k, 'нет смартфона и голоса')); }
+    else if (how.length) {
+      if (how.includes('wall')) { add('TRIAC', 3); add('PUSH', 2); add('DALI', 1); } else { out('TRIAC', 'только с настенного диммера'); out('PUSH', 'только с настенной кнопки'); }
+      if (how.includes('remote')) { add('RF', 3); add('ZIGBEE', 1); } else add('RF', -1);
+      add('WIFI', -2); add('ZIGBEE', -1);
+    }
+    const eco = ans.eco; if (eco === 'yandex' || eco === 'sber' || eco === 'apple') { add('ZIGBEE', 2); add('WIFI', 1); } else if (eco === 'ha') { add('ZIGBEE', 2); add('DALI', 1); } else if (eco === 'pro') add('DALI', 3);
+    if (ans.wires === 'no') out('DALI', 'провода уже не проложить'); else if (ans.wires === 'yes') add('DALI', 1);
+    if (ans.scale === 'room') add('DALI', -2); else if (ans.scale === 'house') { add('DALI', 2); add('WIFI', -2); }
+    if (ans.group === 'm' || ans.group === 'l') { out('TRIAC', 'больше 10 светильников в группе'); out('RF', 'больше 10 светильников в группе'); add('WIFI', -2); }
+    if (ans.group === 'm') add('PUSH', -1); if (ans.group === 'l') { out('PUSH', 'больше 64 светильников на кнопку'); add('DALI', 1); }
+    if (ans.color === 'cct' || ans.color === 'rgb') { out('TRIAC', 'TRIAC меняет только яркость'); out('PUSH', 'кнопка push-dim меняет только яркость'); }
+    if (ans.offline === 'must') out('WIFI', 'Wi-Fi зависит от интернета'); else if (ans.offline === 'want') add('WIFI', -2);
+    if (ans.scenes === 'yes') { out('TRIAC', 'нет сценариев'); out('PUSH', 'нет сценариев'); add('RF', -1); }
+    if (ans.who === 'self') add('DALI', -2); else if (ans.who === 'pro') add('DALI', 1);
+    // светильники из КП: протокол, который не управляет частью источников, — ниже
+    if (sources.length) for (const k of Object.keys(S)) { if (S[k] === null) continue; try { const r = E.check(params(k === 'PUSH' ? 'DALI' : k), k === 'PUSH' ? 'DALI' : k); if (r.zones.some(z => z.status === 'decide')) add(k, -2); } catch (e) { } }
+    return { S, why };
   }
+  const alive = () => { const { S } = scores(); return Object.keys(S).filter(k => S[k] !== null); };
+  const close2 = () => { const { S } = scores(), ks = Object.keys(S).filter(k => S[k] !== null), b = Math.max(...ks.map(k => S[k])); return ks.filter(k => S[k] >= b - 1); };
+  function decide() {
+    const { S, why } = scores(); let ks = Object.keys(S).filter(k => S[k] !== null);
+    if (!ks.length) return { p: 'ZIGBEE', why: 'Ни один протокол не подошёл по всем ответам — ближе всего ZigBee.' };
+    const b = Math.max(...ks.map(k => S[k])), tol = ans.budget === 'high' ? 0 : ans.budget === 'low' ? 2 : 1;
+    const near = ks.filter(k => S[k] >= b - tol).sort((x, y) => ans.budget === 'high' ? S[y] - S[x] || COST.indexOf(y) - COST.indexOf(x) : COST.indexOf(x) - COST.indexOf(y));
+    const p = near[0];
+    const R = { ZIGBEE: 'управление со смартфона и голосом, сценарии, работает без облака через хаб', WIFI: 'смартфон и голос без хаба — для небольшого числа групп', DALI: 'проводная система для большого объекта: надёжно, без интернета, много групп и сцен',
+      TRIAC: 'простой поворотный диммер на стене, только яркость — самый бюджетный', RF: 'пульт и настенные панели без проводов управления', PUSH: 'обычная кнопка на стене: нажатие — вкл/выкл, удержание — яркость; хорошее диммирование без контроллера' };
+    const alt = near.slice(1).map(k => PNAME[k]); const gone = Object.entries(why).slice(0, 3).map(([k, r]) => PNAME[k] + ' — ' + r);
+    return { p, why: R[p] + (alt.length ? '. Подходит и ' + alt.join(', ') + ', но ' + PNAME[p] + (ans.budget === 'high' ? ' лучше по ответам' : ' дешевле') : '') + (gone.length ? '. Не подошли: ' + gone.join('; ') + '.' : '.') };
+  }
+  let qi = 0; const qs = () => Q.filter(q => !(q.skip && q.skip()));
+  function qOpen() { qi = 0; $('#ctQ').style.display = 'flex'; qDraw(); }
+  function qClose() { $('#ctQ').style.display = 'none'; }
+  function qDraw() {
+    const list = qs(); if (qi >= list.length) return qFinish();
+    const q = list[qi]; q.pre = '';
+    // подсказка из КП: самая большая группа, есть ли «тёплый/холодный»
+    if (sources.length && q.id === 'group') { const g = sources.filter(x => !String(x.kind).startsWith('strip_')).sort((a, b) => b.units - a.units)[0];
+      if (g) { q.pre = `По КП самая большая группа — ${g.units} шт. (${g.room}: ${g.a}).`; if (ans.group === undefined) ans.group = g.units > 64 ? 'l' : g.units > 10 ? 'm' : 's'; } }
+    if (sources.length && q.id === 'color') { const c = sources.filter(x => x.features.includes('cct')).length, rg = sources.filter(x => x.features.includes('rgb')).length;
+      if (c || rg) { q.pre = `В КП ${c ? 'с изменением оттенка белого — ' + c + ' поз.' : ''}${c && rg ? ', ' : ''}${rg ? 'цветных — ' + rg + ' поз.' : ''}`; if (ans.color === undefined) ans.color = rg ? 'rgb' : 'cct'; } }
+    const v = ans[q.id];
+    $('#ctQn').textContent = `Вопрос ${qi + 1} из ${list.length}`;
+    $('#ctQb').innerHTML = `<h3 style="margin:8px 0 4px">${esc(q.q)}</h3>${q.hint ? `<div class="mute" style="margin-bottom:8px">${esc(q.hint)}</div>` : ''}
+      ${q.pre ? `<div class="note" style="margin-bottom:8px">${esc(q.pre)}</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:6px">${q.o.map(([k, t]) => `<label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px;cursor:pointer">
+        <input type="${q.multi ? 'checkbox' : 'radio'}" name="ctq" value="${k}" ${q.multi ? ((v || []).includes(k) ? 'checked' : '') : v === k ? 'checked' : ''} style="width:auto">${esc(t)}</label>`).join('')}</div>`;
+    $('#ctQback').style.visibility = qi ? 'visible' : 'hidden';
+    if (!q.multi) $('#ctQb').querySelectorAll('input').forEach(i => i.onclick = () => { ans[q.id] = i.value; qi++; setTimeout(qDraw, 120); });
+  }
+  function qTake() { const list = qs(), q = list[qi]; if (!q) return; const sel = [...$('#ctQb').querySelectorAll('input:checked')].map(i => i.value); if (q.multi) { if (sel.length) ans[q.id] = sel; else delete ans[q.id]; } else if (sel.length) ans[q.id] = sel[0]; }
+  function qFinish() {
+    qClose(); const d = decide(); rec = d.p; recWhy = d.why; cur = rec;
+    $('#ctRec').innerHTML = `Рекомендуется: <b>${esc(PNAME[rec])}</b>`;
+    if (sources.length || MTUI.kp.get().rows.length) $('#ctGo').click();
+  }
+  /** Параметры движка для протокола (без старых полей «стадия», «сцены» и т. п. — они выводятся из ответов). */
+  function params(proto) {
+    const how = proto === 'PUSH' ? ['wall'] : ans.how || [], controls = how.length ? [...new Set(how.map(x => x === 'auto' ? 'phone' : x))]
+      : proto === 'TRIAC' || proto === 'PUSH' ? ['wall'] : proto === 'RF' ? ['remote', 'wall'] : ['wall', 'phone'];
+    const sc = ans.scenes === 'no' ? 'unknown' : '1-4';
+    return { object: ans.scale === 'room' ? 'room' : ans.scale === 'house' ? 'house' : 'apartment', stage: ans.wires === 'no' && proto !== 'PUSH' ? 'finished' : 'before', bus: ans.wires === 'no' && proto !== 'PUSH' ? 'no' : 'approved',
+      internet: 'yes', budget: ans.budget === 'low' ? 'low' : ans.budget === 'high' ? 'high' : 'medium', controls, extras: sc === 'unknown' ? ['none'] : ['scenes'], scenes: sc, rooms, sources };
+  }
+  const project = () => params(cur || 'ZIGBEE');
   /** Рабочий вариант + то, что добавлено в КП сверх него (например, треки из «Комплектов»). */
   function allRows() {
     const kp = MTUI.kp.get().rows; if (!(window.PROJECT && PROJECT.data)) return kp;
@@ -134,12 +217,45 @@
     return [...sys.values()];
   }
   $('#ctFromKp').onclick = () => { const rows = allRows(); fromRows(rows); tracks = trackSummary(rows); drawSrc(); $('#ctMsg').textContent = `Источников: ${sources.length} в ${rooms.length} помещениях${window.PROJECT && PROJECT.data ? ` (рабочий вариант «${PROJECT.data.variant}»)` : ' (из КП)'}.`; };
+  $('#ctProto').onchange = () => { const v = $('#ctProto').value; if (!v) { qOpen(); return; } ans = {}; rec = v; recWhy = 'выбран вручную'; cur = v; $('#ctRec').innerHTML = ''; if (sources.length) $('#ctGo').click(); };
+  $('#ctAsk').onclick = () => { $('#ctProto').value = ''; qOpen(); };
+  $('#ctQx').onclick = qClose; $('#ctQ').onclick = e => { if (e.target.id === 'ctQ') qClose(); };
+  $('#ctQnext').onclick = () => { qTake(); qi++; qDraw(); };
+  $('#ctQskip').onclick = () => { const q = qs()[qi]; if (q) delete ans[q.id]; qi++; qDraw(); };
+  $('#ctQback').onclick = () => { qTake(); qi = Math.max(0, qi - 1); qDraw(); };
   $('#ctGo').onclick = () => {
     if (!sources.length) $('#ctFromKp').click();
     if (!sources.length) return;
-    try { ev = E.evaluate(project()); } catch (e) { $('#ctOut').innerHTML = `<div class="card note">Ошибка подбора: ${esc(e.message)}</div>`; return; }
-    chosen = 0; zv = {}; render();
+    if (!cur) { const v = $('#ctProto').value; if (v) { rec = v; cur = v; } else { qOpen(); return; } }
+    zv = {}; render();
   };
+  /** Подбор по одному протоколу: зоны, которые им не управляются, — на местное управление (RF / TRIAC / выключатель); Wi-Fi + треки 48 В MIX — Bluetooth. */
+  function optionFor(k) {
+    const base = k === 'PUSH' ? 'DALI' : k, p = params(k); p.zoneFix = {};
+    if (k === 'WIFI') sources.forEach(s => { if (s.kind === 'cct48' && s.features.some(f => f === 'dim' || f === 'cct')) p.zoneFix[s.id] = 'BT'; });
+    let r = E.check(p, base);
+    r.zones.filter(z => z.status === 'decide').forEach(z => { const c = (z.choices || []).find(c => c.type === 'local'); if (c) p.zoneFix[z.id] = c.value; });
+    if (Object.keys(p.zoneFix).length) r = E.check(p, base);
+    return { r, p };
+  }
+  // Push-dim: те же драйверы и управляемые блоки, что у DALI, но без мастер-контроллера и шины — кнопка с самовозвратом на клеммы DA (≤ 20 драйверов на кнопку)
+  const PUSH_OK = /^(721019|721029|721030|721031|725007|725009|220210|020210|811003|721001|771004|771005)$/;
+  function pushify(eq) {
+    eq.project = (eq.project || []).filter(it => !/Мастер-контроллер|Конвертер Wi-Fi \/ RF – DALI|Релейный модуль DALI/.test(it.type));
+    eq.project.unshift({ type: 'Кнопка без фиксации (звонковая клавиша) — по одной на группу', skus: [], qty: 1, generic: true, notes: ['Короткое нажатие — вкл/выкл, удержание — яркость. Фаза L через кнопку на клемму DA (Push L). Провод от кнопки ≤ 20 м, не рядом с силовыми.'], pending: [] });
+    (eq.rooms || []).forEach(r => {
+      r.roomItems = (r.roomItems || []).filter(it => !/Ретранслятор DALI/.test(it.type));
+      (r.zones || []).forEach(z => {
+        z.method = 'Push-dim'; z.items = (z.items || []).map(it => /^Канал релейного модуля DALI/.test(it.type) ? { type: 'Обычный настенный выключатель', skus: [], qty: 1, generic: true, notes: ['Только вкл/выкл — push-dim здесь нет.'], pending: [] } : it);
+        const all = (z.items || []).concat(...(z.variants || []).map(v => v.items || []));
+        all.forEach(it => { const sku = (it.skus || [])[0]; if (sku && /DALI|DT6|DT8|драйвер|Источник напряжения|блок питания DALI/i.test(it.type) && !PUSH_OK.test(sku)) it.issue = 'Уточните вход push-dim 220 В у ' + sku + ' (есть у 721029/721030/721031, 725007/725009, 721019).'; });
+        const n = all.filter(it => /драйвер|DALI|DT6|DT8|Источник напряжения/i.test(it.type)).reduce((a, it) => a + (it.qty || 1), 0);
+        if (n > 20) { r.roomItems.push({ type: 'Источник питания шины DALI — для кнопок на ' + n + ' устройств', skus: ['721012'], qty: 1, notes: ['На одну кнопку push-dim — не больше 20 драйверов; больше — через конвертер кнопок 721047.'], pending: [] },
+          { type: 'Конвертер кнопок PD → DALI (4 входа)', skus: ['721047'], qty: Math.ceil(n / 64), notes: ['До 64 устройств на конвертер, кнопки — на входы K1–K4.'], pending: [] }); }
+        z.notes = (z.notes || []).concat(['Управление кнопкой push-dim: до 20 драйверов на кнопку.']); });
+    });
+    eq.dali = null; return eq;
+  }
   const li = arr => (arr || []).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('');
   // обычный блок питания 24 В (не управляемый): его заменяет блок DALI / TRIAC, если выбран вариант «управляемый блок»
   const plainPSU = (x, v) => x && MT.kind(x) === 'блок питания' && new RegExp('(^|\\D)' + (v || 24) + '\\s*[ВV]', 'i').test(x.n || '') && !/DALI|TRIAC|диммир|ZigBee|Wi-?Fi|DSZ|DD2|Smart|-DD-|-DS-/i.test((x.n || '') + ' ' + x.a);
@@ -153,14 +269,16 @@
       <td class="mute">${esc([...(it.notes || []), ...(it.pending || [])].join(' '))}${it.issue ? `<div style="color:var(--bad)">${esc(it.issue)}</div>` : ''}</td></tr>`;
   }
   function render() {
-    if (!ev.options.length) {
-      $('#ctOut').innerHTML = `<div class="card"><h3>Решения без изменений условий нет</h3>${(ev.possible || []).length ? '<p>Возможно, если:</p><ul>' + ev.possible.map(p => `<li><b>${esc(p.title)}</b>: ${esc(p.changes.join('; '))}. ${esc(p.gain || '')}</li>`).join('') + '</ul>' : ''}${(ev.whyNot || []).length ? '<p>Почему не подошли:</p><ul>' + ev.whyNot.map(w => `<li><b>${esc(w.title)}</b>: ${esc(w.reasons.join(' '))}</li>`).join('') + '</ul>' : ''}</div>`; return;
-    }
-    const o = ev.options[chosen];
-    let h = '<div class="card"><h3>Способы управления</h3><div class="grid g3">' + ev.options.map((x, i) => `<div class="card" data-o="${i}" style="margin:0;cursor:pointer;${i === chosen ? 'border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)' : ''}"><div class="big" style="font-size:18px">${esc(x.title)}</div>
-      ${x.pros && x.pros.length ? `<ul style="margin:6px 0;padding-left:18px;font-size:13px">${li(x.pros)}</ul>` : ''}${x.cons && x.cons.length ? `<div class="mute">Минусы:</div><ul style="margin:4px 0;padding-left:18px;font-size:12px">${li(x.cons)}</ul>` : ''}${x.caveats && x.caveats.length ? `<div class="mute">Особенности:</div><ul style="margin:4px 0;padding-left:18px;font-size:12px">${li(x.caveats)}</ul>` : ''}</div>`).join('') + '</div>';
-    if (o.pending && o.pending.length) h += `<div class="note" style="margin-top:8px"><b>Уточнить:</b><ul style="margin:4px 0 0;padding-left:18px">${li([...new Set(o.pending)])}</ul></div>`;
-    let eq; try { eq = E.buildEquipment(project(), o); } catch (e) { $('#ctOut').innerHTML = h + `<div class="note">Ошибка подбора оборудования: ${esc(e.message)}</div></div>`; return; }
+    const { r, p } = optionFor(cur), o = r.option;
+    const stat = Object.fromEntries(PROTOS.map(([k]) => { try { const x = k === cur ? r : E.check(params(k), k === 'PUSH' ? 'DALI' : k); return [k, x.blocks.map(b => b.reason)]; } catch (e) { return [k, []]; } }));
+    let h = '<div class="card"><h3>Протокол</h3><div class="row" style="flex-wrap:wrap;gap:8px">' + PROTOS.map(([k, t]) => `<button class="b ${k === cur ? '' : 'ghost'}" data-pr="${k}" title="${esc(stat[k].join(' '))}" style="${stat[k].length && k !== cur ? 'opacity:.55' : ''}">${esc(t)}${k === rec ? ' · <b>рекомендуется</b>' : ''}</button>`).join('') + '</div>';
+    if (rec && recWhy && cur === rec && recWhy !== 'выбран вручную') h += `<div class="mute" style="margin-top:6px">${esc(PNAME[rec])}: ${esc(recWhy)}</div>`;
+    const fixed = r.zones.filter(z => z.status === 'fixed'), dec = r.zones.filter(z => z.status === 'decide');
+    const msgs = [...r.blocks.map(b => '⛔ ' + b.reason), ...r.warnings.map(w => '⚠ ' + w.text + (w.hint ? ' — ' + w.hint : '')), ...r.infos.map(i => i.text + (i.hint ? ' — ' + i.hint : '')), ...r.pendings.map(x => 'Уточнить: ' + x.text)];
+    if (fixed.length) msgs.push('Не управляются по ' + PNAME[cur] + ', поэтому отдельно: ' + fixed.map(z => z.name + ' — ' + (PNAME[z.method] || E.TITLES[z.method] || z.method)).join('; '));
+    if (dec.length) msgs.push('⚠ Без решения: ' + dec.map(z => z.name + ' (' + z.reason + ')').join('; '));
+    if (msgs.length) h += `<ul style="margin:8px 0 0;padding-left:18px;font-size:13px">${li(msgs)}</ul>`;
+    let eq; try { eq = E.buildEquipment(p, o); if (cur === 'PUSH') eq = pushify(eq); } catch (e) { $('#ctOut').innerHTML = h + `<div class="note">Ошибка подбора оборудования: ${esc(e.message)}</div></div>`; return; }
     eqRows = []; const zoneRoom = {}, zoneMan = {}, zoneVolt = {};
     let t = '<table class="t" style="margin-top:12px"><tr><th>Помещение</th><th>Что</th><th>Артикул</th><th>Наименование</th><th class="num">Кол-во</th><th class="num">РРЦ</th><th>Примечание</th></tr>';
     (eq.project || []).forEach(it => { t += itemRow(it, ''); });
@@ -182,7 +300,7 @@
         : D.mode === 'lines' && D.lines.length > 1 ? `Линий DALI: ${D.lines.length} (${D.lines.map(l => l.rooms.join(', ') + ' — ' + l.addr + ' адр.').join('; ')}).` : D.over ? 'Превышен лимит 64 адресов / 16 групп.' : `В пределах ${D.limit} адресов на мастер-контроллер.`) + '</div>'; }
     h += t + `<div class="row" style="margin-top:10px"><button class="b" id="ctToKp">Оборудование управления → в КП</button><span class="mute">Позиции «по месту» и «уточнить» в КП не добавляются.</span></div></div>`;
     $('#ctOut').innerHTML = h;
-    $('#ctOut').querySelectorAll('[data-o]').forEach(d => d.onclick = () => { chosen = +d.dataset.o; zv = {}; render(); });
+    $('#ctOut').querySelectorAll('[data-pr]').forEach(d => d.onclick = () => { cur = d.dataset.pr; zv = {}; render(); });
     $('#ctOut').querySelectorAll('[data-zv]').forEach(sel => sel.onchange = () => { zv[sel.dataset.zv] = +sel.value; render(); });
     $('#ctToKp').onclick = e => { const all = eqRows.filter(r => MT.get(r.a)), repl = all.filter(r => r.replace); let rows = all.filter(r => !r.replace);
       // Блоки питания 24 В. Управляемый блок (DALI / TRIAC) ставится ВМЕСТО обычного блока из КП; диммер / контроллер — вместе с блоком из КП.
